@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using ExcelDna.Integration;
+using Chexcel.Explorer;
+using Chexcel.Formula;
+using Chexcel.Infrastructure;
+using Excel = Microsoft.Office.Interop.Excel;
+
+namespace Chexcel.Dependencies
+{
+    /// <summary>
+    /// Keeps the <see cref="DependencyIndex"/> in step with the open workbooks. Excel thread only.
+    /// Edits mark sheets dirty (structural edits mark the whole workbook); dirty parts are rebuilt lazily
+    /// the next time dependents are needed.
+    /// </summary>
+    internal static class IndexManager
+    {
+        private const int MaxChunkCells = 1_000_000;
+        private const int MaxDynamicCellsPerSheet = 5000;
+        private static readonly TimeSpan NamesRefreshInterval = TimeSpan.FromSeconds(3);
+
+        private static readonly DependencyIndex _index = new DependencyIndex();
+        private static readonly HashSet<string> _builtBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _dirtyBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<(string Book, string Sheet)> _dirtySheets = new HashSet<(string, string)>();
+        private static readonly Dictionary<string, string> _sheetSignature = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, DateTime> _namesRead = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static Excel.Application _app; // strong reference keeps the event sink alive
+
+        public static DependencyIndex Index => _index;
+        private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
+
+        public static void Hook()
+        {
+            if (_app != null) return;
+            _app = App;
+            _app.SheetChange += OnSheetChange;
+            _app.WorkbookNewSheet += (wb, sh) => _dirtyBooks.Add(wb.Name);
+            _app.WorkbookAfterSave += (wb, ok) => _dirtyBooks.Add(wb.Name); // Save As can rename the workbook
+        }
+
+        private static void OnSheetChange(object sh, Excel.Range target)
+        {
+            try
+            {
+                if (!(sh is Excel.Worksheet ws)) return;
+                string book = ((Excel.Workbook)ws.Parent).Name;
+                if (!_builtBooks.Contains(book)) return;
+                bool structural = target.Rows.Count >= A1Area.MaxRow || target.Columns.Count >= A1Area.MaxCol;
+                if (structural) _dirtyBooks.Add(book);
+                else _dirtySheets.Add((book, ws.Name));
+            }
+            catch
+            {
+                // Never let an event handler disturb Excel.
+            }
+        }
+
+        /// <summary>Brings the index up to date for every open workbook.</summary>
+        public static void EnsureFresh()
+        {
+            var open = new Dictionary<string, Excel.Workbook>(StringComparer.OrdinalIgnoreCase);
+            foreach (Excel.Workbook wb in App.Workbooks) open[wb.Name] = wb;
+
+            foreach (var gone in _builtBooks.Where(b => !open.ContainsKey(b)).ToList())
+            {
+                _index.RemoveBook(gone);
+                _builtBooks.Remove(gone);
+            }
+
+            foreach (var kv in open)
+            {
+                var wb = kv.Value;
+                string book = kv.Key;
+                string signature = SheetSignature(wb);
+                bool rebuild = !_builtBooks.Contains(book) || _dirtyBooks.Contains(book) ||
+                               !_sheetSignature.TryGetValue(book, out var oldSig) || oldSig != signature;
+                if (rebuild)
+                {
+                    BuildBook(wb, signature);
+                    continue;
+                }
+
+                var dirty = _dirtySheets.Where(d => string.Equals(d.Book, book, StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (var d in dirty)
+                {
+                    _dirtySheets.Remove(d);
+                    if (wb.Worksheets[d.Sheet] is Excel.Worksheet ws) BuildSheet(book, ws);
+                }
+                if (!_namesRead.TryGetValue(book, out var when) || DateTime.UtcNow - when > NamesRefreshInterval)
+                {
+                    _index.SetNames(book, ReadNames(wb));
+                    _namesRead[book] = DateTime.UtcNow;
+                }
+            }
+        }
+
+        public static List<DependentHit> Dependents(NavTarget t)
+        {
+            EnsureFresh();
+            if (!A1Area.TryParse(t.Address.Replace("$", ""), out var area)) return new List<DependentHit>();
+            return _index.Dependents(t.Workbook, t.Sheet, area);
+        }
+
+        // ===================== building =====================
+
+        private static string SheetSignature(Excel.Workbook wb)
+        {
+            var names = new List<string>();
+            foreach (Excel.Worksheet ws in wb.Worksheets) names.Add(ws.Name);
+            return string.Join("\u0001", names);
+        }
+
+        private static void BuildBook(Excel.Workbook wb, string signature)
+        {
+            string book = wb.Name;
+            var sw = Stopwatch.StartNew();
+            _index.RemoveBook(book);
+            var sheets = new List<Excel.Worksheet>();
+            foreach (Excel.Worksheet ws in wb.Worksheets) sheets.Add(ws);
+            _index.SetSheetOrder(book, sheets.Select(s => s.Name));
+            _index.SetTables(book, ReadTables(book, sheets));
+            _index.SetNames(book, ReadNames(wb));
+            _namesRead[book] = DateTime.UtcNow;
+            foreach (var ws in sheets) BuildSheet(book, ws);
+
+            _builtBooks.Add(book);
+            _dirtyBooks.Remove(book);
+            _dirtySheets.RemoveWhere(d => string.Equals(d.Book, book, StringComparison.OrdinalIgnoreCase));
+            _sheetSignature[book] = signature;
+            int formulas = sheets.Sum(s => _index.Groups(book, s.Name).Sum(g => g.Cells));
+            int groups = sheets.Sum(s => _index.Groups(book, s.Name).Count());
+            Log.Info($"Indexed {book}: {formulas:N0} formulas in {groups:N0} groups, {sheets.Count} sheets, {sw.ElapsedMilliseconds} ms");
+            try { App.StatusBar = false; } catch { }
+        }
+
+        private static void BuildSheet(string book, Excel.Worksheet ws)
+        {
+            var sw = Stopwatch.StartNew();
+            string sheet = ws.Name;
+            try { App.StatusBar = $"Chexcel: indexing {sheet}…"; } catch { }
+
+            var ur = ws.UsedRange;
+            int row0 = ur.Row, col0 = ur.Column, rows = ur.Rows.Count, cols = ur.Columns.Count;
+            int rowsPerChunk = Math.Max(1, MaxChunkCells / Math.Max(1, cols));
+            var chunks = new List<(int, int, object[,])>();
+            for (int r = row0; r < row0 + rows; r += rowsPerChunk)
+            {
+                int r2 = Math.Min(row0 + rows - 1, r + rowsPerChunk - 1);
+                var rng = ws.Range[ws.Cells[r, col0], ws.Cells[r2, col0 + cols - 1]];
+                var has = rng.HasFormula;
+                if (has is bool b && !b) continue; // no formulas in this block
+                chunks.Add((r, col0, ReadR1C1(rng)));
+            }
+
+            _index.BuildSheet(book, sheet, chunks, (r, c) => ExplorerEngine.GetFormula2((Excel.Range)ws.Cells[r, c]));
+            ResolveDynamic(book, ws);
+            if (sw.ElapsedMilliseconds > 200)
+                Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms");
+        }
+
+        private static object[,] ReadR1C1(Excel.Range rng)
+        {
+            object v;
+            try { v = rng.GetType().InvokeMember("Formula2R1C1", BindingFlags.GetProperty, null, rng, null); }
+            catch { v = rng.FormulaR1C1; }
+            if (v is object[,] a) return a;
+            var one = (object[,])Array.CreateInstance(typeof(object), new[] { 1, 1 }, new[] { 1, 1 });
+            one[1, 1] = v;
+            return one;
+        }
+
+        /// <summary>Evaluates OFFSET/INDIRECT/spill references in their current state and records the targets.</summary>
+        private static void ResolveDynamic(string book, Excel.Worksheet ws)
+        {
+            string sheet = ws.Name;
+            _index.ClearDynamic(book, sheet);
+            int n = 0;
+            foreach (var (row, col) in _index.DynamicCells(book, sheet))
+            {
+                if (++n > MaxDynamicCellsPerSheet)
+                {
+                    Log.Info($"  {sheet}: more than {MaxDynamicCellsPerSheet} dynamic-reference cells; the rest are not resolved");
+                    break;
+                }
+                try
+                {
+                    var cell = (Excel.Range)ws.Cells[row, col];
+                    var formula = ExplorerEngine.GetFormula2(cell);
+                    var parse = Parser.Parse(formula);
+                    foreach (var node in parse.Root.Descendants())
+                    {
+                        bool dynamic = (node is FunctionNode fn && (fn.Name == "OFFSET" || fn.Name == "INDIRECT")) || (node is RefNode r && r.Spill);
+                        if (!dynamic) continue;
+                        object result;
+                        string text = node.TextIn(formula);
+                        if (!EvalGuard.Allowed(text)) continue; // DDE, file paths, network functions: see EvalGuard
+                        try { result = ws.Evaluate(text); } catch { continue; }
+                        if (!(result is Excel.Range target)) continue;
+                        foreach (Excel.Range area in target.Areas)
+                        {
+                            var tws = (Excel.Worksheet)area.Worksheet;
+                            _index.AddDynamicEdge(new DynamicEdge
+                            {
+                                Book = book, Sheet = sheet, Row = row, Col = col,
+                                TBook = ((Excel.Workbook)tws.Parent).Name, TSheet = tws.Name,
+                                Area = A1Area.FromRange(area.Row, area.Column, area.Row + area.Rows.Count - 1, area.Column + area.Columns.Count - 1),
+                            });
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Dynamic resolve failed at {sheet}!R{row}C{col}", ex);
+                }
+            }
+        }
+
+        private static List<NameDef> ReadNames(Excel.Workbook wb)
+        {
+            var list = new List<NameDef>();
+            foreach (Excel.Name n in wb.Names)
+            {
+                try
+                {
+                    string full = n.Name;
+                    if (full.StartsWith("_xlfn.", StringComparison.OrdinalIgnoreCase)) continue;
+                    string scope = null, bare = full;
+                    if (n.Parent is Excel.Worksheet pws)
+                    {
+                        scope = pws.Name;
+                        int bang = full.LastIndexOf('!');
+                        if (bang >= 0) bare = full.Substring(bang + 1);
+                    }
+                    var def = new NameDef { Name = bare, Scope = scope, RefersTo = n.RefersTo as string };
+                    var rt = def.RefersTo ?? "";
+                    if (rt.IndexOf("OFFSET(", StringComparison.OrdinalIgnoreCase) >= 0 || rt.IndexOf("INDIRECT(", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        try
+                        {
+                            var rr = n.RefersToRange;
+                            def.Current = new List<(string, A1Area)>();
+                            foreach (Excel.Range area in rr.Areas)
+                                def.Current.Add((((Excel.Worksheet)area.Worksheet).Name,
+                                    A1Area.FromRange(area.Row, area.Column, area.Row + area.Rows.Count - 1, area.Column + area.Columns.Count - 1)));
+                        }
+                        catch { /* not currently a range */ }
+                    }
+                    list.Add(def);
+                }
+                catch { /* skip broken names */ }
+            }
+            return list;
+        }
+
+        private static List<TableDef> ReadTables(string book, List<Excel.Worksheet> sheets)
+        {
+            var list = new List<TableDef>();
+            foreach (var ws in sheets)
+            {
+                try
+                {
+                    foreach (Excel.ListObject lo in ws.ListObjects)
+                    {
+                        var t = new TableDef { Book = book, Sheet = ws.Name, Name = lo.Name, FirstCol = lo.Range.Column };
+                        t.HeaderRow = lo.ShowHeaders ? lo.HeaderRowRange.Row : 0;
+                        var body = lo.DataBodyRange;
+                        if (body != null) { t.FirstRow = body.Row; t.LastRow = body.Row + body.Rows.Count - 1; }
+                        else { t.FirstRow = (t.HeaderRow > 0 ? t.HeaderRow : lo.Range.Row) + 1; t.LastRow = t.FirstRow - 1; }
+                        t.TotalsRow = lo.ShowTotals ? lo.TotalsRowRange.Row : 0;
+                        foreach (Excel.ListColumn c in lo.ListColumns) t.Columns.Add(c.Name);
+                        list.Add(t);
+                    }
+                }
+                catch (Exception ex) { Log.Error("Reading tables on " + ws.Name, ex); }
+            }
+            return list;
+        }
+    }
+}

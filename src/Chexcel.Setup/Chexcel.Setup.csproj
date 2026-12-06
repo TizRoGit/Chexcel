@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Per-user installer for Chexcel: a single .exe with both add-in builds embedded. No admin rights. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Chexcel.Setup</RootNamespace>
+    <AssemblyName>ChexcelSetup</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Chexcel</Product>
+    <Company>Charlie Wood</Company>
+    <Description>Chexcel Setup</Description>
+    <Copyright>Copyright (c) 2026 Charlie Wood</Copyright>
+    <ApplicationIcon>chexcel.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Nullable>disable</Nullable>
+    <AddInDir>..\Chexcel\bin\Release\net48\publish\</AddInDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Shared drawing code for the logo (no Excel dependencies). -->
+    <Compile Include="..\Chexcel\UI\RibbonIcons.cs" Link="RibbonIcons.cs" />
+    <EmbeddedResource Include="$(AddInDir)Chexcel64-packed.xll" LogicalName="Chexcel64.xll" />
+    <EmbeddedResource Include="$(AddInDir)Chexcel-packed.xll" LogicalName="Chexcel32.xll" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>

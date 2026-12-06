@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Chexcel</RootNamespace>
+    <AssemblyName>Chexcel</AssemblyName>
+    <Version>1.0.0</Version>
+    <Nullable>disable</Nullable>
+
+    <!-- Excel-DNA -->
+    <ExcelAddInName>Chexcel</ExcelAddInName>
+    <ExcelAddInFileName>Chexcel</ExcelAddInFileName>
+    <ExcelAddInInclude></ExcelAddInInclude>
+    <ExcelAddIn32BitFileName>Chexcel32</ExcelAddIn32BitFileName>
+    <ExcelAddIn64BitFileName>Chexcel64</ExcelAddIn64BitFileName>
+    <!-- Only [ExcelCommand] / [ExcelFunction] methods are registered; helpers must not become worksheet functions. -->
+    <ExcelAddInExplicitExports>true</ExcelAddInExplicitExports>
+    <RunExcelDnaPack>true</RunExcelDnaPack>
+    <ExcelDnaCreate32BitAddIn>true</ExcelDnaCreate32BitAddIn>
+    <ExcelDnaCreate64BitAddIn>true</ExcelDnaCreate64BitAddIn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ExcelDna.AddIn" Version="1.9.0" />
+    <PackageReference Include="ExcelDna.Interop" Version="16.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+</Project>

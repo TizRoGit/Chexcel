@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build add-in
+        run: dotnet build src/Chexcel/Chexcel.csproj -c Release
+
+      - name: Build installer
+        run: dotnet build src/Chexcel.Setup/Chexcel.Setup.csproj -c Release
+
+      - name: Unit tests
+        run: dotnet test tests/Chexcel.Tests -c Release --logger "trx;LogFileName=results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/Chexcel.Tests/TestResults/*.trx

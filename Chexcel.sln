@@ -1,0 +1,43 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{36BE06E1-1391-4F05-B208-C5B005D2C889}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chexcel", "src\Chexcel\Chexcel.csproj", "{039A75AC-0660-40D3-BD05-E62337043EF6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chexcel.Setup", "src\Chexcel.Setup\Chexcel.Setup.csproj", "{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{56CAFDA2-AB61-4E13-9AD7-6E804288EF09}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chexcel.Tests", "tests\Chexcel.Tests\Chexcel.Tests.csproj", "{54CD31BD-5957-48B4-B101-78C33B434FF4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{039A75AC-0660-40D3-BD05-E62337043EF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{039A75AC-0660-40D3-BD05-E62337043EF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{039A75AC-0660-40D3-BD05-E62337043EF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{039A75AC-0660-40D3-BD05-E62337043EF6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54CD31BD-5957-48B4-B101-78C33B434FF4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54CD31BD-5957-48B4-B101-78C33B434FF4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54CD31BD-5957-48B4-B101-78C33B434FF4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54CD31BD-5957-48B4-B101-78C33B434FF4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{039A75AC-0660-40D3-BD05-E62337043EF6} = {36BE06E1-1391-4F05-B208-C5B005D2C889}
+		{F3B7E538-C8BF-4224-B01D-AF7FEACF1E27} = {36BE06E1-1391-4F05-B208-C5B005D2C889}
+		{54CD31BD-5957-48B4-B101-78C33B434FF4} = {56CAFDA2-AB61-4E13-9AD7-6E804288EF09}
+	EndGlobalSection
+EndGlobal

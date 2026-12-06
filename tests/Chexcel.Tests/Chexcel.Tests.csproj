@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <!-- The formula engine has no Excel dependencies, so its sources are compiled straight in. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Chexcel\Formula\**\*.cs" Link="Formula\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Chexcel\Mapping\Classifier.cs" Link="Mapping\Classifier.cs" />
+    <Compile Include="..\..\src\Chexcel\Formats\**\*.cs" Link="Formats\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Chexcel\Charts\DynamicRanges.cs" Link="Charts\DynamicRanges.cs" />
+    <Compile Include="..\..\src\Chexcel\Charts\ChartSpec.cs" Link="Charts\ChartSpec.cs" />
+    <Compile Include="..\..\src\Chexcel\Compare\SheetDiff.cs" Link="Compare\SheetDiff.cs" />
+    <Compile Include="..\..\src\Chexcel\Dependencies\**\*.cs" Exclude="..\..\src\Chexcel\Dependencies\IndexManager.cs" Link="Dependencies\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>

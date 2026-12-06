@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in Chexcel doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please **don't attach workbooks with confidential data**: a small made-up workbook that shows the problem is ideal.
+        For security problems, use the Security tab's private reporting instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select Calc!D10
+        2. Press Ctrl+Alt+[
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: chexcel
+    attributes:
+      label: Chexcel version
+      description: Chexcel tab → Chexcel → About.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: excel
+    attributes:
+      label: Excel version and bitness
+      description: File → Account → About Excel.
+      placeholder: "Microsoft 365, version 2411, 64-bit"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last lines of `%LOCALAPPDATA%\Chexcel\chexcel.log`. Check it for sheet or file names you'd rather not share.
+      render: text

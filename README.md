@@ -1,0 +1,76 @@
+# Chexcel
+
+A free, open-source model-auditing and productivity add-in for Microsoft Excel on Windows, for people who build and review financial models. It brings together the kinds of tools found in formula explorers, audit kits and banking productivity add-ins: a keyboard-driven formula explorer, formula maps, sheet and workbook compare, formula simplification, auto-colouring and a set of hotkeys.
+
+Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no administrator rights needed**.
+
+## Features
+
+| Group | What it does |
+|---|---|
+| **Explore** | Formula explorer for precedents and dependents. The formula is shown as a tree that reads like a sentence (operators in a gutter: × ÷ + −), with the row label and value of every referenced cell, the active branch of IF / IFS / CHOOSE / IFERROR / MIN / MAX in bold, drill-through to other cells and sheets, highlight on the grid (temporary fills, restored when the explorer closes), back / forward, pathfinder. Uses its own dependency index, so it sees across sheets and is fast on models with a million formulas. **PowerWatch**: a watch window that keeps each cell's row label and period, with live values, change since a baseline and go to cell; a workbook's watches clear when it closes. **PowerFind**: a fuller Ctrl+F, every match at once with its row label, across formulas, values, notes and names, in a sheet, workbook or all open workbooks; number ranges and regex; select or replace the matches. |
+| **Formula** | **Simplify**: lookups resolved to the cell they return, references replaced by current values (`IF(A1=B1,C1,D1)` → `IF(1=2,3,4)`), names → cells, unused branches removed, constant arithmetic folded; live preview, undoable write. **Prune**: keep only the branch in use. Wrap in IFERROR, toggle `$` anchoring. |
+| **Edit** | Paste Duplicate (exact formulas; links within the copied block move with it) and Paste Link, both after a normal Ctrl+C. Smart Fill, Flip Sign, Copy Sum, multi-step Undo (Excel's Ctrl+Z also works). |
+| **Format** | Auto-Colour by cell type, with a colour chosen per type. Highlight (chosen fill and text colour). Number-format and font-colour cyclers, Centre Across Selection, Symbols. |
+| **Audit** | Formula Map with exact format restore, Trace Error, Compare (two sheets or workbooks; inserted rows and columns lined up; comparison report workbook with a summary per sheet and a sheet of differences for each), unique formulas, hardcoded numbers in formulas, external links, unused inputs, dead calculations, calculation flow, names manager, Deltas sheet (choose the start cell; red tabs). |
+| **Tools** | Macro explorer, Chart Builder (column, bar, line, area, column / line and area / line combos, pie, doughnut, scatter, bridge, football field; optional dynamic ranges), Export chart as SVG, Clean Up (zoom level of your choice), Tidy Styles and Number Formats (delete unused styles and formats, merge duplicate styles and formats), Sheet Index, Optimisation Report (volatile formulas, conditional formats, unused space per sheet), Unapply Names, delete comments and notes, unhide / re-hide sheets, toggle gridlines and R1C1. Focus View (collapse the ribbon to its tabs, keep the Quick Access Toolbar, hide the bars and headings; again to restore). File: show in folder, copy file path, duplicate file. |
+
+All hotkeys can be changed in **Chexcel → Settings**. The full list is in [tools/dist/README.txt](tools/dist/README.txt), which ships with the installer.
+
+## Install
+
+Download `Chexcel-<version>-Setup.exe` from the Releases page, close Excel and run it. It detects 32- or 64-bit Excel, installs to `%LOCALAPPDATA%\Chexcel` and registers the add-in for the current Windows user only. Uninstall from Windows Settings → Apps.
+
+The installer isn't code-signed yet, so Windows SmartScreen may warn: choose *More info → Run anyway*. Each release lists SHA-256 checksums; to check a download, run `Get-FileHash .\Chexcel-<version>-Setup.exe` in PowerShell and compare.
+
+A zip with a manual install (64-bit Excel only: `Install.cmd` / `Uninstall.cmd`) is also attached to each release.
+
+## Privacy and security
+
+- Chexcel works entirely on your computer. It makes **no network connections** and collects **no telemetry**.
+- It installs per user (`%LOCALAPPDATA%\Chexcel`, `HKCU`) and never needs administrator rights.
+- It reads workbooks only when you use it, apart from a background index of formulas that changes nothing. Every command that edits cells can be undone.
+- Formula text from workbooks is treated as untrusted: Chexcel never evaluates DDE links, file paths or URLs, or functions such as WEBSERVICE and RTD.
+- Settings are in `%APPDATA%\Chexcel\settings.json` and a log is kept in `%LOCALAPPDATA%\Chexcel\chexcel.log`. Both stay on your computer.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Build from source
+
+Requirements: Windows, the [.NET 8 SDK](https://dotnet.microsoft.com/download) (a per-user install is fine) and Excel for testing. No Visual Studio needed: the add-in targets .NET Framework 4.8 through NuGet reference assemblies.
+
+```powershell
+.\tools\build.ps1          # builds the add-in (Release)
+.\tools\package.ps1        # builds and writes dist\Chexcel-<version>-Setup.exe and a zip
+dotnet test .\tests\Chexcel.Tests
+```
+
+`tools\dev-excel.ps1 -Workbook <path>` starts a separate Excel instance with the development build loaded, so an installed copy can stay in use. See [tools/README.md](tools/README.md) for the other scripts.
+
+## Project layout
+
+```
+src/Chexcel/            the add-in (Excel-DNA, C#, net48)
+  Formula/              tokenizer, parser, simplifier (no Excel dependency; unit tested)
+  Dependencies/         dependency index for precedents / dependents
+  Explorer/             formula explorer engine
+  Audit/ Compare/ Mapping/ Charts/ Editing/   features
+  UI/                   ribbon, icons, WPF windows
+  Infrastructure/       settings, hotkeys, threading, logging
+src/Chexcel.Setup/      per-user installer (WinForms, embeds both add-in builds)
+tests/Chexcel.Tests/    xUnit tests for the Excel-independent code
+tools/                  build, package, install and test scripts
+docs/ARCHITECTURE.md    how it fits together (threading, formula engine, dependency index)
+```
+
+Tests marked as corpus tests read `tests/Chexcel.Tests/Data/corpus_formulas.tsv`, extracted from a real model with `tools\extract-formulas.ps1`. That file is not in the repository; the tests skip when it is missing.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Third-party components (Excel-DNA, ExcelDna.Interop) are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+Chexcel is an independent, non-commercial project. Its source code, icons and interface are original. It is not affiliated with, endorsed by or sponsored by Microsoft. Microsoft, Excel and Office are trademarks of the Microsoft group of companies.

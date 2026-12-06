@@ -1,0 +1,46 @@
+# Pushing a version tag (e.g. v1.0.0) builds the installer and zip and attaches them, with their SHA-256
+# checksums, to a DRAFT release. Review the draft on GitHub, then publish it yourself.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Check the tag matches the project version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src/Chexcel/Chexcel.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME doesn't match project version $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Unit tests
+        run: dotnet test tests/Chexcel.Tests -c Release
+
+      - name: Package
+        shell: powershell   # Windows PowerShell 5.1: make-icon.ps1 loads the .NET Framework build
+        run: ./tools/package.ps1
+
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:VERSION
+          gh release create $env:GITHUB_REF_NAME --draft --title "Chexcel $v" --notes "See CHANGELOG.md for what's new. SHA-256 checksums are in Chexcel-$v-SHA256.txt." `
+            "dist/Chexcel-$v-Setup.exe" "dist/Chexcel-$v.zip" "dist/Chexcel-$v-SHA256.txt"

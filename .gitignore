@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+/dist/
+*.user
+.vs/
+.vscode/
+*.binlog
+TestResults/
+
+# Built add-ins and installers outside dist/ (e.g. dev copies)
+*.xll
+*.exe
+
+# Local test workbooks and scratch files (may contain private models)
+test/
+
+# Private notes kept next to the code but not published
+docs/internal/
+
+# Formula corpus extracted from a private model by tools/extract-formulas.ps1.
+# Corpus tests skip when it is missing.
+tests/Chexcel.Tests/Data/*.tsv
+
+# Office lock / temp files
+~$*
+*.tmp
+*.log
+
+# Local tool settings
+.claude/
