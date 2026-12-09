@@ -1,24 +1,11 @@
-Chexcel {VERSION}
-================
+Chexcel user guide
+==================
 
 A model-auditing and productivity add-in for Microsoft Excel (Microsoft 365 / 2016+ on Windows, 32- or 64-bit).
-Developed by Charlie Wood. Free, open-source software under the MIT Licence (LICENSE.txt). Third-party components: THIRD-PARTY-NOTICES.txt.
+Developed by Charlie Wood. Free, open-source software under the MIT Licence (LICENSE). Third-party components: THIRD-PARTY-NOTICES.txt.
 
-INSTALL (no administrator rights)
-  1. Close Excel.
-  2. Run Chexcel-{VERSION}-Setup.exe and click Install. It detects whether your Excel is 32- or 64-bit.
-     Windows may show "Windows protected your PC" because the installer isn't code-signed:
-     click "More info", then "Run anyway".
-  3. Start Excel. A "Chexcel" tab appears on the ribbon.
-  The add-in goes to %LOCALAPPDATA%\Chexcel and is registered for your Windows user only.
-  To update, run the newer Setup.exe (Excel closed).
-  Silent install for IT: Chexcel-{VERSION}-Setup.exe /silent   (exit code 2 = Excel was running)
-
-UNINSTALL
-  Windows Settings > Apps > Installed apps > Chexcel > Uninstall. Settings in %APPDATA%\Chexcel are kept.
-
-MANUAL INSTALL (64-bit Excel, without the Setup program)
-  Close Excel and double-click Install.cmd; Uninstall.cmd removes it.
+INSTALL / UNINSTALL
+  See the README on GitHub: https://github.com/TizRoGit/Chexcel#install
 
 WHAT'S IN IT
   Explore   Formula explorer (precedents / dependents): the formula as a tree that reads like a sentence

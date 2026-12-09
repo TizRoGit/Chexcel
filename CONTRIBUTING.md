@@ -28,7 +28,7 @@ Code:
 
 Usability:
 - Keep the add-in installable without administrator rights.
-- New commands need a ribbon button, an entry in the Settings hotkey list and a line in `tools/dist/README.txt`.
+- New commands need a ribbon button, an entry in the Settings hotkey list and a line in `docs/USER-GUIDE.txt`.
 - Hotkeys are optional.
 
 Text:

@@ -1,6 +1,6 @@
 # Architecture
 
-This page explains how Chexcel is put together, for contributors. For what each feature does, see the [README](../README.md) and [tools/dist/README.txt](../tools/dist/README.txt).
+This page explains how Chexcel is put together, for contributors. For what each feature does, see the [README](../README.md) and [USER-GUIDE.txt](USER-GUIDE.txt).
 
 ## Overview
 

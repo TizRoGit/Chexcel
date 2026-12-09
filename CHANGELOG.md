@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- **Add-in files without the installer**: `Chexcel64.xll` and `Chexcel32.xll` are attached to each release for a manual install through File → Options → Add-ins, so there's no installer for Windows SmartScreen to warn about. See the README for the steps.
+- If Chexcel is loaded twice (for example the installed copy and a downloaded .xll), the second copy now stays inactive and says which files are loaded, instead of both running.
+- The zip download is gone: the .xll files replace its manual install.
+
 ## 1.0.0
 
 First public release.

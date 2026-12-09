@@ -1,4 +1,4 @@
-# Pushing a version tag (e.g. v1.0.0) builds the installer and zip and attaches them, with their SHA-256
+# Pushing a version tag (e.g. v1.0.1) builds the installer and the two .xll add-ins and attaches them, with their SHA-256
 # checksums, to a DRAFT release. Review the draft on GitHub, then publish it yourself.
 name: Release
 
@@ -43,4 +43,4 @@ jobs:
         run: |
           $v = $env:VERSION
           gh release create $env:GITHUB_REF_NAME --draft --title "Chexcel $v" --notes "See CHANGELOG.md for what's new. SHA-256 checksums are in Chexcel-$v-SHA256.txt." `
-            "dist/Chexcel-$v-Setup.exe" "dist/Chexcel-$v.zip" "dist/Chexcel-$v-SHA256.txt"
+            "dist/Chexcel-$v-Setup.exe" "dist/Chexcel64.xll" "dist/Chexcel32.xll" "dist/Chexcel-$v-SHA256.txt"

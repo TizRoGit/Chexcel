@@ -6,9 +6,8 @@ PowerShell scripts for building, packaging and testing Chexcel. Run them from th
 | Script | Purpose |
 |---|---|
 | `build.ps1` | Builds the add-in (Release) with the .NET SDK. |
-| `package.ps1` | Builds and writes `dist\Chexcel-<version>-Setup.exe`, a manual-install folder, a zip and `Chexcel-<version>-SHA256.txt`. The version comes from `src\Chexcel\Chexcel.csproj`. Pushing a `v<version>` tag runs the same script on GitHub and creates a draft release. |
+| `package.ps1` | Builds and writes `dist\Chexcel-<version>-Setup.exe`, `Chexcel64.xll`, `Chexcel32.xll` and `Chexcel-<version>-SHA256.txt`. The version comes from `src\Chexcel\Chexcel.csproj`. Pushing a `v<version>` tag runs the same script on GitHub and creates a draft release. |
 | `make-icon.ps1` | Regenerates the installer icon from the ribbon icon set. |
-| `dist\` | Files shipped in the package: `README.txt`, `Install.cmd` / `Uninstall.cmd`, `setup.ps1`. |
 
 ## Install on this machine
 | Script | Purpose |

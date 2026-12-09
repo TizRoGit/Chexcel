@@ -15,20 +15,38 @@ Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no admi
 | **Audit** | Formula Map with exact format restore, Trace Error, Compare (two sheets or workbooks; inserted rows and columns lined up; comparison report workbook with a summary per sheet and a sheet of differences for each), unique formulas, hardcoded numbers in formulas, external links, unused inputs, dead calculations, calculation flow, names manager, Deltas sheet (choose the start cell; red tabs). |
 | **Tools** | Macro explorer, Chart Builder (column, bar, line, area, column / line and area / line combos, pie, doughnut, scatter, bridge, football field; optional dynamic ranges), Export chart as SVG, Clean Up (zoom level of your choice), Tidy Styles and Number Formats (delete unused styles and formats, merge duplicate styles and formats), Sheet Index, Optimisation Report (volatile formulas, conditional formats, unused space per sheet), Unapply Names, delete comments and notes, unhide / re-hide sheets, toggle gridlines and R1C1. Focus View (collapse the ribbon to its tabs, keep the Quick Access Toolbar, hide the bars and headings; again to restore). File: show in folder, copy file path, duplicate file. |
 
-All hotkeys can be changed in **Chexcel → Settings**. The full list is in [tools/dist/README.txt](tools/dist/README.txt), which ships with the installer.
+All hotkeys can be changed in **Chexcel → Settings**. The full list is in the [user guide](docs/USER-GUIDE.txt).
 
 ## Install
 
-Download `Chexcel-<version>-Setup.exe` from the Releases page, close Excel and run it. It detects 32- or 64-bit Excel, installs to `%LOCALAPPDATA%\Chexcel` and registers the add-in for the current Windows user only. Uninstall from Windows Settings → Apps.
+**[Download the latest release](https://github.com/TizRoGit/Chexcel/releases/latest)**, then pick one of the two ways below. Use one or the other, not both. Neither needs administrator rights.
 
-The installer isn't code-signed yet, so Windows SmartScreen may warn: choose *More info → Run anyway*. Each release lists SHA-256 checksums; to check a download, run `Get-FileHash .\Chexcel-<version>-Setup.exe` in PowerShell and compare.
+### Option 1: installer (simplest)
 
-A zip with a manual install (64-bit Excel only: `Install.cmd` / `Uninstall.cmd`) is also attached to each release.
+1. Download `Chexcel-<version>-Setup.exe` and close Excel.
+2. Run it. Windows may say "Windows protected your PC" because the installer isn't code-signed: click **More info**, then **Run anyway**.
+3. Click **Install**. It picks 32- or 64-bit for you. Start Excel and the **Chexcel** tab appears.
+
+To uninstall: Windows Settings → Apps → Installed apps → Chexcel → Uninstall.
+
+### Option 2: add-in file only (no installer)
+
+1. Check your Excel: **File → Account → About Excel** says 64-bit or 32-bit.
+2. Download `Chexcel64.xll` (64-bit) or `Chexcel32.xll` (32-bit).
+3. Move it to a folder it can stay in, such as `Documents\Chexcel`. Excel loads it from there each time.
+4. **Unblock it**: right-click the file → **Properties** → tick **Unblock** → **OK**. Without this, Excel blocks add-ins downloaded from the internet.
+5. In Excel: **File → Options → Add-ins**, set **Manage** to **Excel Add-ins**, click **Go…**, then **Browse…** and pick the file. Make sure **Chexcel** is ticked and click **OK**.
+
+To update, close Excel, replace the file and unblock the new one. To remove, untick Chexcel in the same Add-ins box.
+
+### Checking a download
+
+Each release lists SHA-256 checksums. To check a file, run `Get-FileHash <file>` in PowerShell and compare.
 
 ## Privacy and security
 
 - Chexcel works entirely on your computer. It makes **no network connections** and collects **no telemetry**.
-- It installs per user (`%LOCALAPPDATA%\Chexcel`, `HKCU`) and never needs administrator rights.
+- It installs per user (`%LOCALAPPDATA%\Chexcel` and `HKCU`, or just the folder you choose for the .xll) and never needs administrator rights.
 - It reads workbooks only when you use it, apart from a background index of formulas that changes nothing. Every command that edits cells can be undone.
 - Formula text from workbooks is treated as untrusted: Chexcel never evaluates DDE links, file paths or URLs, or functions such as WEBSERVICE and RTD.
 - Settings are in `%APPDATA%\Chexcel\settings.json` and a log is kept in `%LOCALAPPDATA%\Chexcel\chexcel.log`. Both stay on your computer.
@@ -41,7 +59,7 @@ Requirements: Windows, the [.NET 8 SDK](https://dotnet.microsoft.com/download) (
 
 ```powershell
 .\tools\build.ps1          # builds the add-in (Release)
-.\tools\package.ps1        # builds and writes dist\Chexcel-<version>-Setup.exe and a zip
+.\tools\package.ps1        # builds and writes dist\Chexcel-<version>-Setup.exe and the .xll files
 dotnet test .\tests\Chexcel.Tests
 ```
 

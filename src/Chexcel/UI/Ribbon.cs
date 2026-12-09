@@ -71,6 +71,8 @@ namespace Chexcel.UI
 
         public override string GetCustomUI(string ribbonId)
         {
+            // A second copy of Chexcel in the same Excel stays inactive (see AddIn.AutoOpen): no second tab.
+            if (!AddIn.Running) return "<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui'/>";
             var x = new StringBuilder();
             x.Append("<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui' onLoad='OnLoad'><ribbon><tabs><tab id='chexcelTab' label='Chexcel'>");
 
