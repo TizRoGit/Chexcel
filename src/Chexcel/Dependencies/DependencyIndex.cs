@@ -336,8 +336,64 @@ namespace Chexcel.Dependencies
                     if (g.Names.Count > 0) _nameUsers.Add(g);
                 }
             }
+            // Relative names (e.g. "column A of the same row") point somewhere different from each cell that uses them:
+            // their relative references become references of the formulas that use them.
+            foreach (var g in _nameUsers)
+                foreach (var (q, name) in g.Names)
+                {
+                    var key = ResolveNameKey(g, q, name);
+                    if (key == null) continue;
+                    foreach (var t in RelativeNameTemplates(key, 0, new HashSet<string>(StringComparer.Ordinal)))
+                    {
+                        if (t.SheetLast != null) { _threeD.Add((g, t)); continue; }
+                        var tk = Keys.Sheet(t.Book, t.Sheet);
+                        if (!_byTarget.TryGetValue(tk, out var list)) _byTarget[tk] = list = new List<(FormulaGroup, RefTemplate)>();
+                        list.Add((g, t));
+                    }
+                }
             _targetsDirty = false;
         }
+
+        /// <summary>
+        /// True when a reference has a relative row or column. Names are read relative to cell A1 (see IndexManager), so
+        /// in a name such a reference moves with the cell using it.
+        /// </summary>
+        private static bool IsRelative(RefNode r)
+        {
+            var a = r.Area;
+            bool rowRel = a.Kind != AreaKind.Columns && (!a.AbsRow1 || !a.AbsRow2);
+            bool colRel = a.Kind != AreaKind.Rows && (!a.AbsCol1 || !a.AbsCol2);
+            return rowRel || colRel;
+        }
+
+        /// <summary>The relative references of a name (and names it uses), as templates for the cells that use it.</summary>
+        private IEnumerable<RefTemplate> RelativeNameTemplates(string key, int depth, HashSet<string> seen)
+        {
+            if (depth > 10 || !seen.Add(key) || !_names.TryGetValue(key, out var def)) yield break;
+            var p = Parser.Parse(def.RefersTo ?? "");
+            if (p.Root == null) yield break;
+            var home = new FormulaGroup { Book = def.Book, Sheet = def.Scope, RepRow = 1, RepCol = 1 };
+            foreach (var n in p.Root.Descendants())
+            {
+                if (n is RefNode r && IsRelative(r))
+                {
+                    if (r.Prefix?.Sheet == null && def.Scope == null) continue; // no sheet: can't tell where it points
+                    var t = Template(r, home);
+                    // An offset past the middle of the sheet is a reference above / left of the cell (Excel wraps round).
+                    t.R1 = Wrap(t.R1, A1Area.MaxRow); t.R2 = Wrap(t.R2, A1Area.MaxRow);
+                    t.C1 = Wrap(t.C1, A1Area.MaxCol); t.C2 = Wrap(t.C2, A1Area.MaxCol);
+                    yield return t;
+                }
+                else if (n is NameNode nm)
+                {
+                    var k = ResolveNameKey(home, nm.Prefix?.Sheet, StripParam(nm.Name));
+                    if (k != null)
+                        foreach (var t in RelativeNameTemplates(k, depth + 1, seen)) yield return t;
+                }
+            }
+        }
+
+        private static Bound Wrap(Bound b, int max) => !b.Abs && b.V > max / 2 ? Bound.Relative(b.V - max) : b;
 
         /// <summary>All formula cells whose formulas reference any cell of <paramref name="area"/> on the given sheet.</summary>
         public List<DependentHit> Dependents(string book, string sheet, A1Area area, int limit = int.MaxValue, bool includeDynamic = true)
@@ -638,7 +694,7 @@ namespace Chexcel.Dependencies
             var p = Parser.Parse(def.RefersTo ?? "");
             foreach (var n in p.Root.Descendants())
             {
-                if (n is RefNode r && r.Prefix?.SheetLast == null)
+                if (n is RefNode r && r.Prefix?.SheetLast == null && !IsRelative(r))
                 {
                     string book = r.Prefix?.Workbook != null ? Path.GetFileName(r.Prefix.Workbook) : def.Book;
                     string sheet = r.Prefix?.Sheet ?? def.Scope;

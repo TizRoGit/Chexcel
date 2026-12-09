@@ -250,6 +250,24 @@ namespace Chexcel.Dependencies
             }
         }
 
+        /// <summary>
+        /// A name's formula in A1 style as seen from cell A1. Name.RefersTo gives relative references as seen from
+        /// whichever cell happens to be active; from A1 they read as offsets (see DependencyIndex.RelativeNameTemplates).
+        /// </summary>
+        private static string RefersToFromA1(Excel.Workbook wb, Excel.Name n)
+        {
+            string a1 = n.RefersTo as string;
+            try
+            {
+                var origin = ((Excel.Worksheet)wb.Worksheets[1]).Range["A1"];
+                if (n.RefersToR1C1 is string rc &&
+                    wb.Application.ConvertFormula(rc, Excel.XlReferenceStyle.xlR1C1, Excel.XlReferenceStyle.xlA1, Type.Missing, origin) is string fromA1)
+                    return fromA1;
+            }
+            catch { /* too long to convert (255 characters) or not a formula */ }
+            return a1;
+        }
+
         private static List<NameDef> ReadNames(Excel.Workbook wb)
         {
             var list = new List<NameDef>();
@@ -266,7 +284,7 @@ namespace Chexcel.Dependencies
                         int bang = full.LastIndexOf('!');
                         if (bang >= 0) bare = full.Substring(bang + 1);
                     }
-                    var def = new NameDef { Name = bare, Scope = scope, RefersTo = n.RefersTo as string };
+                    var def = new NameDef { Name = bare, Scope = scope, RefersTo = RefersToFromA1(wb, n) };
                     var rt = def.RefersTo ?? "";
                     if (rt.IndexOf("OFFSET(", StringComparison.OrdinalIgnoreCase) >= 0 || rt.IndexOf("INDIRECT(", StringComparison.OrdinalIgnoreCase) >= 0)
                     {

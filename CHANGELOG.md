@@ -12,6 +12,7 @@
   - Parts using **RAND / RANDBETWEEN / RANDARRAY** show "(random)" instead of a fresh random number that didn't match the cell.
   - A LAMBDA on its own shows "(function)" instead of #VALUE!.
   - **IFS** with no test TRUE no longer marks its first value as the branch in use.
+  - **Defined names** checked the same way (constants, text, arrays, OFFSET / INDEX / INDIRECT names, LAMBDA names, sheet-scoped, 3-D, unions, names of names). **Relative names** (e.g. "column A of the same row") now show the cell for the formula's own row in the explorer, and Dependents / unused-input scans follow them per cell instead of treating them as one fixed cell. Names defined with INDIRECT show their value, and names using RAND show "(random)".
 - Copy Sum says so when the selection holds an error value, instead of failing.
 
 ## 1.0.2

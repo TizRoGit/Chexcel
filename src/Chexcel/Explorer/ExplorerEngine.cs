@@ -1073,12 +1073,22 @@ namespace Chexcel.Explorer
                 return unknown;
             }
 
+            var facts = FactsFor(nm, ctx);
             Excel.Range target = null;
-            try { target = name.RefersToRange; } catch { /* not a range */ }
+            if (facts.Text != null)
+            {
+                // Relative or INDIRECT name: what it gives in this formula's cell.
+                try { target = EvalGuard.Allowed(facts.Text) ? GetSheet(ctx.Workbook, ctx.Sheet)?.Evaluate(facts.Text) as Excel.Range : null; }
+                catch { /* not a range */ }
+            }
+            else
+            {
+                try { target = name.RefersToRange; } catch { /* not a range */ }
+            }
             if (target != null)
                 return RangeNode(target, text, info, ctx, nm, NodeKind.Name);
 
-            string refersTo = name.RefersTo as string ?? "";
+            string refersTo = facts.Text != null ? "=" + facts.Text : name.RefersTo as string ?? "";
             var nctx = new CellContext
             {
                 Workbook = ctx.Workbook,
@@ -1170,11 +1180,25 @@ namespace Chexcel.Explorer
             if (ws == null) return null;
             try
             {
-                // Worksheet.Evaluate can't do INDIRECT, and works out @ (implicit intersection) for row 1 rather than the
-                // formula's own row: put in the cells they give in this formula's cell.
-                if (IndirectRewrite.Uses(ast) || IndirectRewrite.UsesImplicit(ast))
+                // Names whose value Worksheet.Evaluate would get wrong: random ones, and relative or INDIRECT ones.
+                bool nameSub = false;
+                foreach (var nn in ast.Descendants().OfType<NameNode>())
+                {
+                    if (IsLocal(nn, ctx)) continue;
+                    var nf = FactsFor(nn, ctx);
+                    if (nf.Random) return RandomPart;
+                    if (nf.Text != null) nameSub = true;
+                }
+                // Worksheet.Evaluate can't do INDIRECT, and works out @ (implicit intersection) and relative names for
+                // cell A1 rather than the formula's own cell: put in the cells they give in this formula's cell.
+                if (nameSub || IndirectRewrite.Uses(ast) || IndirectRewrite.UsesImplicit(ast))
                     text = IndirectRewrite.Substitute(ast, ctx.Formula, (n, go) =>
                     {
+                        if (n is NameNode nn && !IsLocal(nn, ctx))
+                        {
+                            var nf = FactsFor(nn, ctx);
+                            return nf.Text != null ? "(" + nf.Text + ")" : null;
+                        }
                         if (n is FunctionNode f && f.Name == "INDIRECT")
                             return ResolveIndirect(ws, ctx, f.Args.Count > 0 ? go(f.Args[0]) : "",
                                                    f.Args.Count > 1 && !(f.Args[1] is MissingNode) ? go(f.Args[1]) : null);
@@ -1207,6 +1231,89 @@ namespace Chexcel.Explorer
         /// The text wrapped in LET(name, definition, …, text) with the variables in scope, so a part such as x+1 inside
         /// LET(x, A1*2, x+1) can be evaluated by itself. Null inside a LAMBDA (its parameters have no value).
         /// </summary>
+        private static bool IsLocal(NameNode n, CellContext ctx) => ctx.Locals != null && ctx.Locals.ContainsKey(Strip(n.Name));
+
+        /// <summary>What a defined name amounts to in one formula cell.</summary>
+        private sealed class NameFacts
+        {
+            public Excel.Name Name;
+            /// <summary>
+            /// For a relative name, or one using INDIRECT (directly or through another name): what it refers to in this
+            /// formula's cell, as A1 text with absolute references and INDIRECT resolved. Null for other names.
+            /// </summary>
+            public string Text;
+            /// <summary>Uses RAND / RANDBETWEEN / RANDARRAY, so its value can't be worked out again.</summary>
+            public bool Random;
+        }
+
+        private readonly Dictionary<string, NameFacts> _nameFacts = new Dictionary<string, NameFacts>(StringComparer.OrdinalIgnoreCase);
+
+        private NameFacts FactsFor(NameNode nm, CellContext ctx, int depth = 0)
+        {
+            string key = ctx.Workbook + "|" + ctx.Sheet + "|" + ctx.Address + "|" + nm.Prefix?.Sheet + "|" + Strip(nm.Name);
+            if (_nameFacts.TryGetValue(key, out var f)) return f;
+            f = new NameFacts { Name = FindName(nm, ctx) };
+            _nameFacts[key] = f; // before looking inside, so a name that refers to itself stops here
+            if (f.Name == null) return f;
+            try
+            {
+                string refersTo = f.Name.RefersTo as string ?? "";
+                f.Random = RandomFunctions.IsMatch(refersTo);
+                string relative = RelativeText(f.Name, ctx);
+                if (relative != null) refersTo = relative;
+                var parse = Parser.Parse(refersTo);
+                if (parse.Root == null || parse.Errors.Count > 0) return f;
+                bool special = relative != null || IndirectRewrite.Uses(parse.Root);
+                if (depth < 8)
+                    foreach (var inner in parse.Root.Descendants().OfType<NameNode>())
+                    {
+                        var g = FactsFor(inner, ctx, depth + 1);
+                        if (g.Random) f.Random = true;
+                        if (g.Text != null) special = true;
+                    }
+                if (!special || f.Random) return f;
+                var ws = GetSheet(ctx.Workbook, ctx.Sheet);
+                if (ws == null) return f;
+                f.Text = IndirectRewrite.Substitute(parse.Root, refersTo, (n, go) =>
+                {
+                    if (n is FunctionNode fn && fn.Name == "INDIRECT")
+                        return ResolveIndirect(ws, ctx, fn.Args.Count > 0 ? go(fn.Args[0]) : "",
+                                               fn.Args.Count > 1 && !(fn.Args[1] is MissingNode) ? go(fn.Args[1]) : null);
+                    if (n is NameNode inner)
+                    {
+                        var g = FactsFor(inner, ctx, depth + 1);
+                        return g.Text != null ? "(" + g.Text + ")" : null;
+                    }
+                    return null;
+                });
+            }
+            catch { f.Text = null; }
+            return f;
+        }
+
+        /// <summary>
+        /// For a name with relative references (e.g. defined as Data!A1 with B1 selected, meaning "column A, same row"):
+        /// what it refers to from the formula's own cell, as A1 text without "=". Null for a name with only absolute
+        /// references, which means the same everywhere.
+        /// </summary>
+        private string RelativeText(Excel.Name name, CellContext ctx)
+        {
+            try
+            {
+                if (!(name.RefersToR1C1 is string r1c1) || r1c1.Length > MaxEvalLength) return null;
+                var ws = GetSheet(ctx.Workbook, ctx.Sheet);
+                var home = ws?.Range[ctx.Address];
+                if (home == null) return null;
+                var elsewhere = (Excel.Range)ws.Cells[home.Row == 1 ? 2 : 1, home.Column == 1 ? 2 : 1];
+                string Convert(Excel.Range at) => _app.ConvertFormula(r1c1, Excel.XlReferenceStyle.xlR1C1, Excel.XlReferenceStyle.xlA1,
+                                                                       Excel.XlReferenceType.xlAbsolute, at) as string;
+                string here = Convert(home), there = Convert(elsewhere);
+                if (here == null || there == null || here == there) return null;
+                return here.StartsWith("=") ? here.Substring(1) : here;
+            }
+            catch { return null; }
+        }
+
         internal static string WithLocals(string text, CellContext ctx)
         {
             var sb = new StringBuilder("LET(");

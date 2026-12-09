@@ -56,6 +56,32 @@ namespace Chexcel.Tests
             Assert.Equal("", Deps(2, 2));
         }
 
+        [Fact]
+        public void RelativeNamesFollowTheCellUsingThem()
+        {
+            // Names as read from cell A1: RowVal = column A of the same row, Above = column A of the row above
+            // (R[-1] seen from row 1 wraps to the last row), Fixed = Data!$A$1.
+            var idx = new DependencyIndex();
+            idx.SetNames("Bk", new[]
+            {
+                new NameDef { Name = "RowVal", RefersTo = "=Data!$A1" },
+                new NameDef { Name = "Above", RefersTo = "=Data!$A1048576" },
+                new NameDef { Name = "Fixed", RefersTo = "=Data!$A$1" },
+                new NameDef { Name = "Twice", RefersTo = "=RowVal*2" },
+            });
+            var r1c1 = new object[8 + 1, 2 + 1];
+            var a1 = new Dictionary<(int, int), string>();
+            void Put(int r, string f) { r1c1[r, 2] = f; a1[(r, 2)] = f; }
+            Put(5, "=RowVal*10"); Put(6, "=Above"); Put(7, "=Fixed"); Put(8, "=Twice");
+            idx.BuildSheet("Bk", "S", new[] { (1, 1, Rebase(r1c1, 8, 2)) }, (r, c) => a1[(r, c)]);
+
+            string Deps(int r) => string.Join(",", idx.Dependents("Bk", "Data", A1Area.FromCell(r, 1)).Select(h => Col(h.Col) + h.Row).OrderBy(x => x));
+            Assert.Equal("B7", Deps(1));      // only the absolute name
+            Assert.Equal("B5,B6", Deps(5));   // RowVal in row 5, Above in row 6
+            Assert.Equal("B8", Deps(8));      // through another name
+            Assert.Equal("", Deps(4));
+        }
+
         private static object[,] Rebase(object[,] oneBasedOversized, int rows, int cols)
         {
             var a = (object[,])Array.CreateInstance(typeof(object), new[] { rows, cols }, new[] { 1, 1 });
