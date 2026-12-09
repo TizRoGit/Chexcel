@@ -18,12 +18,12 @@ WHAT'S IN IT
             SUM(Sheet1:Sheet20!B5) opens into one row per sheet. Include indirect (tickbox at the bottom,
             off each time the explorer opens) follows OFFSET and INDIRECT to the cells they point at now,
             for precedents and dependents.
-            PowerWatch: a watch window that keeps each cell's row label and period (from the timeline
+            SuperWatch: a watch window that keeps each cell's row label and period (from the timeline
             above it), live values, the change since a baseline (shaded, with % change), go to cell,
             rename, reorder, copy as a table. Follows inserted rows; closing a workbook clears its watches.
-            The PowerWatch button adds the selected cells; its drop-down opens the window without adding,
+            The SuperWatch button adds the selected cells; its drop-down opens the window without adding,
             or clears all watches.
-            PowerFind: a fuller Ctrl+F. Every match at once with its row label; searches formulas,
+            SuperFind: a fuller Ctrl+F. Every match at once with its row label; searches formulas,
             values, notes / comments and names in the selection, sheet, workbook or all open workbooks;
             contains / whole cell / pattern (regex) / number (1000, >500, <=0, 100..200, 5%); filter to
             formulas, constants or errors; select the matches on the sheet or replace in them (undoable).
@@ -80,7 +80,7 @@ KEYBOARD SHORTCUTS
   Ctrl+Alt+A   Auto-colour               Ctrl+Alt+-   Flip sign
   Ctrl+Alt+R   Smart Fill                Ctrl+Alt+S   Copy Sum
   Ctrl+Alt+E   Trace error               Ctrl+Alt+Y   Last symbol again
-  Ctrl+Alt+W   Add to PowerWatch         Ctrl+Alt+G   PowerFind
+  Ctrl+Alt+W   Add to SuperWatch         Ctrl+Alt+G   SuperFind
   Ctrl+Alt+X   Focus view (again to return)
 
 IN THE FORMULA EXPLORER

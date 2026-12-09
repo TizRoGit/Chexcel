@@ -16,19 +16,19 @@ Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no admi
 
 ![Formula Map with its legend](docs/images/formula-map.png)
 
-**PowerWatch**: key cells with their row labels, live values and the change since a baseline, here after a price input was changed.
+**SuperWatch**: key cells with their row labels, live values and the change since a baseline, here after a price input was changed.
 
-![PowerWatch showing five watched cells and their changes](docs/images/powerwatch.png)
+![SuperWatch showing five watched cells and their changes](docs/images/superwatch.png)
 
-**PowerFind**: every match at once with its row label, across the whole workbook.
+**SuperFind**: every match at once with its row label, across the whole workbook.
 
-![PowerFind listing every formula that uses the Inputs sheet](docs/images/powerfind.png)
+![SuperFind listing every formula that uses the Inputs sheet](docs/images/superfind.png)
 
 ## Features
 
 | Group | What it does |
 |---|---|
-| **Explore** | Formula explorer for precedents and dependents. The formula is shown as a tree that reads like a sentence (operators in a gutter: × ÷ + −), with the row label and value of every referenced cell, the active branch of IF / IFS / CHOOSE / IFERROR / MIN / MAX in bold, drill-through to other cells and sheets, highlight on the grid (temporary fills, restored when the explorer closes), back / forward, pathfinder. Uses its own dependency index, so it sees across sheets and is fast on models with a million formulas. **PowerWatch**: a watch window that keeps each cell's row label and period, with live values, change since a baseline and go to cell; a workbook's watches clear when it closes. **PowerFind**: a fuller Ctrl+F, every match at once with its row label, across formulas, values, notes and names, in a sheet, workbook or all open workbooks; number ranges and regex; select or replace the matches. |
+| **Explore** | Formula explorer for precedents and dependents. The formula is shown as a tree that reads like a sentence (operators in a gutter: × ÷ + −), with the row label and value of every referenced cell, the active branch of IF / IFS / CHOOSE / IFERROR / MIN / MAX in bold, drill-through to other cells and sheets, highlight on the grid (temporary fills, restored when the explorer closes), back / forward, pathfinder. Uses its own dependency index, so it sees across sheets and is fast on models with a million formulas. **SuperWatch**: a watch window that keeps each cell's row label and period, with live values, change since a baseline and go to cell; a workbook's watches clear when it closes. **SuperFind**: a fuller Ctrl+F, every match at once with its row label, across formulas, values, notes and names, in a sheet, workbook or all open workbooks; number ranges and regex; select or replace the matches. |
 | **Formula** | **Simplify**: lookups resolved to the cell they return, references replaced by current values (`IF(A1=B1,C1,D1)` → `IF(1=2,3,4)`), names → cells, unused branches removed, constant arithmetic folded; live preview, undoable write. **Prune**: keep only the branch in use. Wrap in IFERROR, toggle `$` anchoring. |
 | **Edit** | Paste Duplicate (exact formulas; links within the copied block move with it) and Paste Link, both after a normal Ctrl+C. Smart Fill, Flip Sign, Copy Sum, multi-step Undo (Excel's Ctrl+Z also works). |
 | **Format** | Auto-Colour by cell type, with a colour chosen per type. Highlight (chosen fill and text colour). Number-format and font-colour cyclers, Centre Across Selection, Symbols. |

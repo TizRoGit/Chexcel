@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **PowerWatch is now SuperWatch, and PowerFind is now SuperFind.** Watched cells, find options and any shortcuts you set for them carry over.
+
 ## 1.0.3
 
 - Cells listed inside an expanded range in the explorer (e.g. the cells of `SUM(J9:J11)`) show their row label.

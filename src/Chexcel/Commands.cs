@@ -60,14 +60,14 @@ namespace Chexcel
         public const string UnapplyNames = "Chexcel_UnapplyNames";
         public const string OptimisationReport = "Chexcel_OptimisationReport";
         public const string CleanUpZoom = "Chexcel_CleanUpZoom";
-        public const string PowerWatch = "Chexcel_PowerWatch";
-        public const string PowerWatchAdd = "Chexcel_PowerWatchAdd";
-        public const string PowerWatchClear = "Chexcel_PowerWatchClear";
+        public const string SuperWatch = "Chexcel_SuperWatch";
+        public const string SuperWatchAdd = "Chexcel_SuperWatchAdd";
+        public const string SuperWatchClear = "Chexcel_SuperWatchClear";
         public const string FocusView = "Chexcel_FocusView";
         public const string ShowInFolder = "Chexcel_ShowInFolder";
         public const string CopyFilePath = "Chexcel_CopyFilePath";
         public const string DuplicateFile = "Chexcel_DuplicateFile";
-        public const string PowerFind = "Chexcel_PowerFind";
+        public const string SuperFind = "Chexcel_SuperFind";
     }
 
     /// <summary>Command entry points. Each runs on Excel's main thread in a macro context.</summary>
@@ -134,14 +134,14 @@ namespace Chexcel
         [ExcelCommand(Name = CommandIds.SimplifyFormula)]
         public static void SimplifyFormula() => Safe(Editing.FormulaTools.OpenSimplify);
 
-        [ExcelCommand(Name = CommandIds.PowerWatch)]
-        public static void PowerWatch() => Safe(() => Explorer.PowerWatch.Open(add: false));
+        [ExcelCommand(Name = CommandIds.SuperWatch)]
+        public static void SuperWatch() => Safe(() => Explorer.SuperWatch.Open(add: false));
 
-        [ExcelCommand(Name = CommandIds.PowerWatchAdd)]
-        public static void PowerWatchAdd() => Safe(() => Explorer.PowerWatch.Open(add: true));
+        [ExcelCommand(Name = CommandIds.SuperWatchAdd)]
+        public static void SuperWatchAdd() => Safe(() => Explorer.SuperWatch.Open(add: true));
 
-        [ExcelCommand(Name = CommandIds.PowerWatchClear)]
-        public static void PowerWatchClear() => Safe(Explorer.PowerWatch.ClearWithQuestion);
+        [ExcelCommand(Name = CommandIds.SuperWatchClear)]
+        public static void SuperWatchClear() => Safe(Explorer.SuperWatch.ClearWithQuestion);
 
         [ExcelCommand(Name = CommandIds.FocusView)]
         public static void FocusView() => Safe(Editing.FocusView.Toggle);
@@ -155,8 +155,8 @@ namespace Chexcel
         [ExcelCommand(Name = CommandIds.DuplicateFile)]
         public static void DuplicateFile() => Safe(Editing.FileTools.Duplicate);
 
-        [ExcelCommand(Name = CommandIds.PowerFind)]
-        public static void PowerFind() => Safe(Editing.PowerFind.Open);
+        [ExcelCommand(Name = CommandIds.SuperFind)]
+        public static void SuperFind() => Safe(Editing.SuperFind.Open);
 
         [ExcelCommand(Name = CommandIds.DeleteComments)]
         public static void DeleteComments() => Safe(() => Editing.Comments.Delete(Editing.CommentScope.Selection));

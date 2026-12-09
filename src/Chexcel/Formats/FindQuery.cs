@@ -6,7 +6,7 @@ namespace Chexcel.Formats
 {
     public enum FindMode { Contains, WholeCell, Regex, Number }
 
-    /// <summary>What PowerFind looks for, and how text and numbers match it (no Excel calls, so it can be tested).</summary>
+    /// <summary>What SuperFind looks for, and how text and numbers match it (no Excel calls, so it can be tested).</summary>
     public sealed class FindQuery
     {
         public string Text { get; }

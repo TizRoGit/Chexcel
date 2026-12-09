@@ -9,7 +9,7 @@ using Excel = Microsoft.Office.Interop.Excel;
 
 namespace Chexcel.Explorer
 {
-    /// <summary>What the PowerWatch window shows for one watched cell (made on Excel's thread, read on the UI thread).</summary>
+    /// <summary>What the SuperWatch window shows for one watched cell (made on Excel's thread, read on the UI thread).</summary>
     internal sealed class WatchRow
     {
         public string Id { get; set; }
@@ -29,10 +29,10 @@ namespace Chexcel.Explorer
     }
 
     /// <summary>
-    /// PowerWatch: a watch window that keeps the row label and period of each watched cell, shows live values, the change
+    /// SuperWatch: a watch window that keeps the row label and period of each watched cell, shows live values, the change
     /// since a baseline. A workbook's watches last while it is open: closing it clears them. Excel thread unless stated.
     /// </summary>
-    internal static class PowerWatch
+    internal static class SuperWatch
     {
         public const int MaxItems = 500;
         private const int MaxAdd = 200;
@@ -69,7 +69,7 @@ namespace Chexcel.Explorer
                 Settings.Save();
                 Push(gone.Count == 1 ? "Workbook closed: removed 1 cell." : $"Workbook closed: removed {gone.Count:N0} cells.");
             }
-            catch (Exception ex) { Log.Error("PowerWatch: clear closed workbook", ex); }
+            catch (Exception ex) { Log.Error("SuperWatch: clear closed workbook", ex); }
         }
 
         // Live ranges follow the cells when rows or columns are inserted or deleted (session only).
@@ -90,7 +90,7 @@ namespace Chexcel.Explorer
             string message = add ? AddSelection() : null;
             if (_sink != null) Push(message);
             var owner = new IntPtr(App.Hwnd);
-            UiThread.Post(() => PowerWatchWindow.ShowFor(owner, message));
+            UiThread.Post(() => SuperWatchWindow.ShowFor(owner, message));
         }
 
         /// <summary>Starts sending the rows to the window (UI-thread callback) whenever they may have changed.</summary>
@@ -144,7 +144,7 @@ namespace Chexcel.Explorer
             if (sink == null) return;
             List<WatchRow> rows;
             try { rows = Rows(); }
-            catch (Exception ex) { Log.Error("PowerWatch refresh", ex); return; }
+            catch (Exception ex) { Log.Error("SuperWatch refresh", ex); return; }
             UiThread.Post(() => sink(rows, message));
         }
 
@@ -226,15 +226,15 @@ namespace Chexcel.Explorer
             var open = OpenBooks();
             int n = Items.Count(i => Find(open, i.Book) != null);
             if (n == 0) { App.StatusBar = "Chexcel: no cells are being watched in the open workbooks."; return; }
-            // Owned by the PowerWatch window when it is open, else it would show behind it.
-            System.Windows.Forms.IWin32Window owner = UI.PowerWatchWindow.OpenHandle != IntPtr.Zero
-                ? (System.Windows.Forms.IWin32Window)new HandleOwner(UI.PowerWatchWindow.OpenHandle) : new ExcelWindow();
+            // Owned by the SuperWatch window when it is open, else it would show behind it.
+            System.Windows.Forms.IWin32Window owner = UI.SuperWatchWindow.OpenHandle != IntPtr.Zero
+                ? (System.Windows.Forms.IWin32Window)new HandleOwner(UI.SuperWatchWindow.OpenHandle) : new ExcelWindow();
             var answer = System.Windows.Forms.MessageBox.Show(owner, n == 1 ? "Stop watching 1 cell?" : $"Stop watching all {n:N0} cells in the open workbooks?",
-                "Chexcel – PowerWatch", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
+                "Chexcel – SuperWatch", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
             if (answer != System.Windows.Forms.DialogResult.Yes) return;
             n = ClearOpen();
             string message = n == 1 ? "Removed 1 cell." : $"Removed {n:N0} cells.";
-            App.StatusBar = "Chexcel: PowerWatch " + message.ToLowerInvariant();
+            App.StatusBar = "Chexcel: SuperWatch " + message.ToLowerInvariant();
             Push(message);
         }
 

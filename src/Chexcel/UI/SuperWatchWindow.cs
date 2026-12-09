@@ -15,15 +15,15 @@ using Chexcel.Infrastructure;
 namespace Chexcel.UI
 {
     /// <summary>
-    /// PowerWatch: watched cells with their row label, period, live value and change since the baseline. Stays open
+    /// SuperWatch: watched cells with their row label, period, live value and change since the baseline. Stays open
     /// beside Excel and refreshes after every recalculation. UI thread.
     /// </summary>
-    internal sealed class PowerWatchWindow : Window
+    internal sealed class SuperWatchWindow : Window
     {
-        private static PowerWatchWindow _instance;
+        private static SuperWatchWindow _instance;
         private static IntPtr _openHandle;
 
-        /// <summary>The open PowerWatch window's handle (zero when closed): owner for questions, so they show above it.</summary>
+        /// <summary>The open SuperWatch window's handle (zero when closed): owner for questions, so they show above it.</summary>
         internal static IntPtr OpenHandle => _openHandle;
 
         private static readonly Brush ChangedFill = ResultsWindow.B(0xFF, 0xF4, 0xD6), ErrorInk = ResultsWindow.B(0xC0, 0x1E, 0x1E),
@@ -35,7 +35,7 @@ namespace Chexcel.UI
         private readonly TextBlock _count = new TextBlock { Foreground = ResultsWindow.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         private readonly TextBlock _empty = new TextBlock
         {
-            Text = "No cells watched.\nSelect cells and click Add selection" + Hotkeys.Hint(CommandIds.PowerWatchAdd) + ".",
+            Text = "No cells watched.\nSelect cells and click Add selection" + Hotkeys.Hint(CommandIds.SuperWatchAdd) + ".",
             Foreground = ResultsWindow.Muted, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20), IsHitTestVisible = false,
         };
@@ -49,16 +49,16 @@ namespace Chexcel.UI
                 if (_instance.WindowState == WindowState.Minimized) _instance.WindowState = WindowState.Normal;
                 return;
             }
-            var w = new PowerWatchWindow { _firstMessage = message };
+            var w = new SuperWatchWindow { _firstMessage = message };
             Companion.Attach(w, excelHwnd);
             Companion.ActivateOnlyForTyping(w);
             _instance = w;
             Companion.ShowInactive(w);
         }
 
-        private PowerWatchWindow()
+        private SuperWatchWindow()
         {
-            Title = "Chexcel – PowerWatch";
+            Title = "Chexcel – SuperWatch";
             Width = 700;
             Height = 330;
             MinWidth = 420;
@@ -78,12 +78,12 @@ namespace Chexcel.UI
             Loaded += (s, e) =>
             {
                 string m = _firstMessage;
-                ExcelAsyncUtil.QueueAsMacro(() => PowerWatch.Attach(Show, m));
+                ExcelAsyncUtil.QueueAsMacro(() => SuperWatch.Attach(Show, m));
             };
             Closed += (s, e) =>
             {
                 if (_instance == this) { _instance = null; _openHandle = IntPtr.Zero; }
-                ExcelAsyncUtil.QueueAsMacro(PowerWatch.Detach);
+                ExcelAsyncUtil.QueueAsMacro(SuperWatch.Detach);
             };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
 
@@ -91,7 +91,7 @@ namespace Chexcel.UI
 
             var header = new Border { Background = ResultsWindow.TealDark, Padding = new Thickness(12, 8, 12, 8) };
             var hs = new StackPanel();
-            hs.Children.Add(new TextBlock { Text = "PowerWatch", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
+            hs.Children.Add(new TextBlock { Text = "SuperWatch", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
             hs.Children.Add(new TextBlock
             {
                 Text = "Change is measured from the baseline.",
@@ -111,7 +111,7 @@ namespace Chexcel.UI
             var baseline = ResultsWindow.Button("Set baseline", primary: false);
             var explore = ResultsWindow.Button("Explore", primary: false);
             var clear = ResultsWindow.Button("Clear all", primary: false);
-            add.ToolTip = "Watch the selected cells" + Hotkeys.Hint(CommandIds.PowerWatchAdd) + ".";
+            add.ToolTip = "Watch the selected cells" + Hotkeys.Hint(CommandIds.SuperWatchAdd) + ".";
             remove.ToolTip = "Stop watching the selected rows (Delete).";
             rename.ToolTip = "Change the label of the selected row (F2).";
             up.ToolTip = "Move the selected rows up (Alt+↑).";
@@ -162,7 +162,7 @@ namespace Chexcel.UI
             root.Children.Add(body);
             Content = root;
 
-            add.Click += (s, e) => Run(() => PowerWatch.AddSelection(), focusLast: true);
+            add.Click += (s, e) => Run(() => SuperWatch.AddSelection(), focusLast: true);
             remove.Click += (s, e) => Remove();
             rename.Click += (s, e) => Rename();
             up.Click += (s, e) => Move(-1);
@@ -172,7 +172,7 @@ namespace Chexcel.UI
                 var ids = SelectedIds();
                 Run(() =>
                 {
-                    int n = PowerWatch.Rebase(ids.Count > 0 ? ids : null);
+                    int n = SuperWatch.Rebase(ids.Count > 0 ? ids : null);
                     return n == 1 ? "Baseline set for 1 cell." : $"Baseline set for {n:N0} cells.";
                 });
             };
@@ -180,8 +180,8 @@ namespace Chexcel.UI
             clear.Click += (s, e) =>
             {
                 if (_view.Count == 0) return;
-                if (MessageBox.Show(this, $"Stop watching all {_view.Count:N0} cells?", "Chexcel – PowerWatch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                Run(() => { int n = PowerWatch.ClearOpen(); return $"Removed {n:N0} cells."; });
+                if (MessageBox.Show(this, $"Stop watching all {_view.Count:N0} cells?", "Chexcel – SuperWatch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                Run(() => { int n = SuperWatch.ClearOpen(); return $"Removed {n:N0} cells."; });
             };
             copy.Click += (s, e) => Copy();
             close.Click += (s, e) => Close();
@@ -276,8 +276,8 @@ namespace Chexcel.UI
             {
                 string message;
                 try { message = work(); }
-                catch (Exception ex) { Log.Error("PowerWatch", ex); message = "Excel is busy (editing a cell?): " + ex.Message; }
-                PowerWatch.Push(message);
+                catch (Exception ex) { Log.Error("SuperWatch", ex); message = "Excel is busy (editing a cell?): " + ex.Message; }
+                SuperWatch.Push(message);
                 if (focusLast) UiThread.Post(() => { if (_view.Count > 0) _list.ScrollIntoView(_view[_view.Count - 1]); });
             });
         }
@@ -299,7 +299,7 @@ namespace Chexcel.UI
             var ids = SelectedIds();
             if (ids.Count == 0) { _status.Text = "Select the rows to remove."; return; }
             int index = _list.SelectedIndex;
-            Run(() => { PowerWatch.Remove(ids); return ids.Count == 1 ? "Removed 1 cell." : $"Removed {ids.Count:N0} cells."; });
+            Run(() => { SuperWatch.Remove(ids); return ids.Count == 1 ? "Removed 1 cell." : $"Removed {ids.Count:N0} cells."; });
             _pendingIndex = index;   // keep the place in the list for the next Delete
         }
 
@@ -310,7 +310,7 @@ namespace Chexcel.UI
             var ids = SelectedIds();
             if (ids.Count == 0) return;
             var shown = _view.Select(r => r.Id).ToList();
-            Run(() => { PowerWatch.Move(ids, shown, delta); return null; });
+            Run(() => { SuperWatch.Move(ids, shown, delta); return null; });
         }
 
         private void Rename()
@@ -343,7 +343,7 @@ namespace Chexcel.UI
             dialog.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
             if (dialog.ShowDialog() != true) return;
             string id = row.Id, label = box.Text;
-            Run(() => { PowerWatch.Rename(id, label); return null; });
+            Run(() => { SuperWatch.Rename(id, label); return null; });
         }
 
         private void GoTo()
@@ -354,7 +354,7 @@ namespace Chexcel.UI
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
                 try { Navigator.Jump(Navigator.Current(), t); StayInFront(hwnd); }
-                catch (Exception ex) { Log.Error("PowerWatch go to", ex); }
+                catch (Exception ex) { Log.Error("SuperWatch go to", ex); }
             });
         }
 
@@ -369,7 +369,7 @@ namespace Chexcel.UI
                     Navigator.Jump(Navigator.Current(), t);
                     ExplorerController.Show(ExplorerMode.Precedents);
                 }
-                catch (Exception ex) { Log.Error("PowerWatch explore", ex); }
+                catch (Exception ex) { Log.Error("SuperWatch explore", ex); }
             });
         }
 

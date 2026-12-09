@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Chexcel.Tests
 {
-    public class PowerWatchTests
+    public class SuperWatchTests
     {
         // Rows above a cell, 1-based; the watched cell sits under the last row, in column 4.
         private static object[,] Block(params object[][] rows)

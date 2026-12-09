@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Chexcel.Tests
 {
-    public class PowerFindTests
+    public class SuperFindTests
     {
         [Fact]
         public void Contains_ignores_case_unless_asked()

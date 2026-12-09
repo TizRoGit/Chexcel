@@ -14,7 +14,7 @@ namespace Chexcel.Editing
     internal enum FindScope { Selection, Sheet, Workbook, AllOpen }
     internal enum FindCells { Any, Formulas, Constants, Errors }
 
-    /// <summary>PowerFind's search settings (made on the UI thread, read on Excel's).</summary>
+    /// <summary>SuperFind's search settings (made on the UI thread, read on Excel's).</summary>
     internal sealed class FindSpec
     {
         public string Text = "";
@@ -61,10 +61,10 @@ namespace Chexcel.Editing
     }
 
     /// <summary>
-    /// PowerFind: a fuller Ctrl+F. Searches formulas, values, notes / comments and names, in the selection, a sheet, the
+    /// SuperFind: a fuller Ctrl+F. Searches formulas, values, notes / comments and names, in the selection, a sheet, the
     /// workbook or every open workbook; lists every match with its row label; replaces in the matches chosen. Excel thread.
     /// </summary>
-    internal static class PowerFind
+    internal static class SuperFind
     {
         public const int MaxHits = 5000;
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
@@ -79,7 +79,7 @@ namespace Chexcel.Editing
                 if ((object)App.Selection is Excel.Range r && Convert.ToDouble((object)r.CountLarge) == 1 && (object)r.Value2 is string s && s.Length > 0 && s.Length <= 60) seed = s;
             }
             catch { }
-            UiThread.Post(() => PowerFindWindow.ShowFor(owner, seed));
+            UiThread.Post(() => SuperFindWindow.ShowFor(owner, seed));
         }
 
         public static List<FindHit> Search(FindSpec spec, out string summary)
@@ -225,7 +225,7 @@ namespace Chexcel.Editing
                 });
             }
             try { foreach (Excel.Comment c in ws.Comments) Add(c.Parent as Excel.Range, "Note", c.Text()); }
-            catch (Exception ex) { Log.Info("PowerFind notes: " + ex.Message); }
+            catch (Exception ex) { Log.Info("SuperFind notes: " + ex.Message); }
             // Threaded comments (Excel 365), late-bound: older Excel versions don't have them.
             try
             {
@@ -293,7 +293,7 @@ namespace Chexcel.Editing
                 catch { skipped++; }
             }
             if (work.Count == 0) return "Nothing to replace" + (skipped > 0 ? $" ({skipped:N0} matches are results, notes or names, which can't be replaced)." : ".");
-            UndoManager.Record("PowerFind replace", work.Select(w => w.Cell));
+            UndoManager.Record("SuperFind replace", work.Select(w => w.Cell));
             int done = 0, failed = 0;
             App.ScreenUpdating = false;
             try

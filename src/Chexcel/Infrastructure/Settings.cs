@@ -71,13 +71,13 @@ namespace Chexcel.Infrastructure
         /// <summary>Folder the last chart picture was exported to.</summary>
         [DataMember(Order = 18)] public string ChartExportFolder { get; set; }
 
-        /// <summary>PowerWatch cells, in list order. Each comes back when its workbook is open.</summary>
+        /// <summary>SuperWatch cells, in list order. Each comes back when its workbook is open.</summary>
         [DataMember(Order = 19)] public List<WatchItem> Watches { get; set; } = new List<WatchItem>();
 
         /// <summary>Formula bar and status bar ("11") to restore if Excel closed while in focus view; null when not in it.</summary>
         [DataMember(Order = 20)] public string FocusRestore { get; set; }
 
-        /// <summary>PowerFind options, kept between searches.</summary>
+        /// <summary>SuperFind options, kept between searches.</summary>
         [DataMember(Order = 21)] public string FindOptions { get; set; }
 
         /// <summary>
@@ -107,6 +107,30 @@ namespace Chexcel.Infrastructure
 
         /// <summary>Commands that no longer exist: their saved hotkeys are dropped on load.</summary>
         private static readonly string[] RetiredCommands = { "Chexcel_CopyDuplicate" };
+
+        /// <summary>Commands renamed in 1.0.4 (old name, new name): saved hotkeys move to the new name on load.</summary>
+        private static readonly (string Old, string New)[] RenamedCommands =
+        {
+            ("Chexcel_PowerWatch", CommandIds.SuperWatch),
+            ("Chexcel_PowerWatchAdd", CommandIds.SuperWatchAdd),
+            ("Chexcel_PowerWatchClear", CommandIds.SuperWatchClear),
+            ("Chexcel_PowerFind", CommandIds.SuperFind),
+        };
+
+        /// <summary>Moves hotkeys saved under a command's old name to its new name (a key already set on the new name wins).</summary>
+        internal static bool MoveRenamedHotkeys(Dictionary<string, string> hotkeys)
+        {
+            bool moved = false;
+            if (hotkeys == null) return false;
+            foreach (var (oldId, newId) in RenamedCommands)
+            {
+                if (!hotkeys.TryGetValue(oldId, out var key)) continue;
+                hotkeys.Remove(oldId);
+                moved = true;
+                if (!hotkeys.TryGetValue(newId, out var current) || string.IsNullOrEmpty(current)) hotkeys[newId] = key;
+            }
+            return moved;
+        }
 
         public static List<string> DefaultPalette() => new List<string>
         {
@@ -167,9 +191,9 @@ namespace Chexcel.Infrastructure
             [CommandIds.Highlight] = "^%h",
             [CommandIds.PruneFormula] = "^%p",
             [CommandIds.SimplifyFormula] = "^%f",
-            [CommandIds.PowerWatchAdd] = "^%w",
+            [CommandIds.SuperWatchAdd] = "^%w",
             [CommandIds.FocusView] = "^%x",
-            [CommandIds.PowerFind] = "^%g",
+            [CommandIds.SuperFind] = "^%g",
         };
 
         public static void Load()
@@ -181,6 +205,7 @@ namespace Chexcel.Infrastructure
                     Settings s;
                     using (var fs = File.OpenRead(FilePath))
                         s = (Settings)Serializer().ReadObject(fs);
+                    bool renamed = MoveRenamedHotkeys(s.Hotkeys);
                     bool migrated = s.HotkeysVersion < 1;
                     if (migrated)
                     {
@@ -196,7 +221,7 @@ namespace Chexcel.Infrastructure
                     foreach (var kv in DefaultAutoColours())
                         if (s.AutoColours == null || !s.AutoColours.ContainsKey(kv.Key)) (s.AutoColours = s.AutoColours ?? new Dictionary<string, string>())[kv.Key] = kv.Value;
                     Current = s;
-                    if (migrated) Save(); // after the file is closed
+                    if (migrated || renamed) Save(); // after the file is closed
                     return;
                 }
             }
@@ -231,7 +256,7 @@ namespace Chexcel.Infrastructure
                 new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true });
     }
 
-    /// <summary>One PowerWatch cell, as saved.</summary>
+    /// <summary>One SuperWatch cell, as saved.</summary>
     [DataContract]
     public sealed class WatchItem
     {

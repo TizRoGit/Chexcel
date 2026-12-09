@@ -483,7 +483,7 @@ namespace Chexcel.UI
                 if (!button.IsEnabled) return;
                 e.Handled = true;
                 // Raised once the mouse event is over: a message box opened inside the mouse-down closed at once
-                // without showing (PowerFind's Replace confirmation did nothing).
+                // without showing (SuperFind's Replace confirmation did nothing).
                 button.Dispatcher.BeginInvoke(new Action(() =>
                     button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, button))),
                     System.Windows.Threading.DispatcherPriority.Input);

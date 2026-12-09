@@ -14,7 +14,7 @@ namespace Chexcel.Formats
     /// "Calc"), numbering ("1.2") or numbers, by looking down whole columns rather than at one cell. A unit column
     /// repeats a few short values; a label column has many different entries. A row's label is then taken from a
     /// label column, so a unit between the label and the numbers is not mistaken for the label.
-    /// Pure logic (no Excel), shared by the explorer, PowerWatch, PowerFind and the audit lists.
+    /// Pure logic (no Excel), shared by the explorer, SuperWatch, SuperFind and the audit lists.
     /// </summary>
     internal sealed class LabelProfile
     {

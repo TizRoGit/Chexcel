@@ -10,13 +10,13 @@ Chexcel is an [Excel-DNA](https://excel-dna.net/) add-in written in C# for .NET 
 src/Chexcel/
   Formula/          tokenizer, parser, simplifier, reference rewriting (no Excel dependency; unit tested)
   Dependencies/     dependency index for precedents / dependents (IndexManager is the Excel side)
-  Explorer/         formula explorer engine, navigation, highlighting, PowerWatch
+  Explorer/         formula explorer engine, navigation, highlighting, SuperWatch
   Audit/            audit lists, Trace Error, Optimisation Report
   Compare/          sheet / workbook compare: SheetDiff aligns columns (order-free fingerprints) then rows (LCS),
                     Excel-independent; CompareReport writes the comparison report workbook
   Mapping/          formula map and cell classification
   Charts/           chart builder, chart specs, SVG export
-  Editing/          editing commands, PowerFind, Focus View, file tools, Deltas, Clean Up, Tidy Styles, undo
+  Editing/          editing commands, SuperFind, Focus View, file tools, Deltas, Clean Up, Tidy Styles, undo
   Formats/          number-format and style analysis of a saved workbook (Open XML, read only); value, watch and
                     search rules (no Excel dependency; unit tested)
   UI/               ribbon (Office's built-in icons, plus icons drawn in code), WPF windows
@@ -66,7 +66,7 @@ Excel still calculates those cells itself, under its own security settings. Text
 |---|---|
 | Add-in and uninstaller | `%LOCALAPPDATA%\Chexcel` |
 | Excel registration | `HKCU\Software\Microsoft\Office\16.0\Excel\Options` (`OPENn` value) |
-| Settings (JSON), including PowerWatch cells and PowerFind options | `%APPDATA%\Chexcel\settings.json` |
+| Settings (JSON), including SuperWatch cells and SuperFind options | `%APPDATA%\Chexcel\settings.json` |
 | Log | `%LOCALAPPDATA%\Chexcel\chexcel.log` |
 
 Chexcel makes no network connections and collects no telemetry.

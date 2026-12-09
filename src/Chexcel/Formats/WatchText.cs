@@ -4,7 +4,7 @@ using Chexcel.Formula;
 
 namespace Chexcel.Formats
 {
-    /// <summary>PowerWatch text and layout rules (no Excel calls, so they can be tested).</summary>
+    /// <summary>SuperWatch text and layout rules (no Excel calls, so they can be tested).</summary>
     public static class WatchText
     {
         /// <summary>

@@ -17,12 +17,12 @@ using Chexcel.Infrastructure;
 namespace Chexcel.UI
 {
     /// <summary>
-    /// PowerFind: search formulas, values, notes and names across a selection, sheet, workbook or every open workbook,
+    /// SuperFind: search formulas, values, notes and names across a selection, sheet, workbook or every open workbook,
     /// list each match with its row label, go to it, select the matches, or replace in them. UI thread.
     /// </summary>
-    internal sealed class PowerFindWindow : Window
+    internal sealed class SuperFindWindow : Window
     {
-        private static PowerFindWindow _instance;
+        private static SuperFindWindow _instance;
         private static readonly List<string> History = new List<string>();
 
         private readonly ComboBox _find = new ComboBox { IsEditable = true, MinWidth = 200, Padding = new Thickness(4, 3, 4, 3), BorderBrush = ResultsWindow.TealLine };
@@ -54,7 +54,7 @@ namespace Chexcel.UI
                 _instance.FocusFind();
                 return;
             }
-            var w = new PowerFindWindow();
+            var w = new SuperFindWindow();
             if (!string.IsNullOrEmpty(seed)) w._find.Text = seed;
             Companion.Attach(w, excelHwnd);
             Companion.ActivateOnlyForTyping(w);
@@ -87,9 +87,9 @@ namespace Chexcel.UI
             if (_find.Template?.FindName("PART_EditableTextBox", _find) is TextBox tb) tb.SelectAll();
         }
 
-        private PowerFindWindow()
+        private SuperFindWindow()
         {
-            Title = "Chexcel – PowerFind";
+            Title = "Chexcel – SuperFind";
             Width = 760;
             Height = 470;
             MinWidth = 560;
@@ -125,7 +125,7 @@ namespace Chexcel.UI
             var root = new DockPanel();
             var header = new Border { Background = ResultsWindow.TealDark, Padding = new Thickness(12, 8, 12, 8) };
             var hs = new StackPanel();
-            hs.Children.Add(new TextBlock { Text = "PowerFind", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
+            hs.Children.Add(new TextBlock { Text = "SuperFind", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
             hs.Children.Add(new TextBlock
             {
                 Text = "Number mode: 1000, >500, <=0, 100..200, 5%.",
@@ -264,8 +264,8 @@ namespace Chexcel.UI
                 ExcelAsyncUtil.QueueAsMacro(() =>
                 {
                     string m;
-                    try { m = PowerFind.SelectOnSheet(hits); }
-                    catch (Exception ex) { Log.Error("PowerFind select", ex); m = "Could not select: " + ex.Message; }
+                    try { m = SuperFind.SelectOnSheet(hits); }
+                    catch (Exception ex) { Log.Error("SuperFind select", ex); m = "Could not select: " + ex.Message; }
                     UiThread.Post(() => _status.Text = m);
                 });
             };
@@ -311,8 +311,8 @@ namespace Chexcel.UI
             {
                 List<FindHit> hits;
                 string summary;
-                try { hits = PowerFind.Search(spec, out summary); }
-                catch (Exception ex) { Log.Error("PowerFind search", ex); hits = new List<FindHit>(); summary = "Excel is busy (editing a cell?): " + ex.Message; }
+                try { hits = SuperFind.Search(spec, out summary); }
+                catch (Exception ex) { Log.Error("SuperFind search", ex); hits = new List<FindHit>(); summary = "Excel is busy (editing a cell?): " + ex.Message; }
                 UiThread.Post(() =>
                 {
                     _busy = false;
@@ -332,7 +332,7 @@ namespace Chexcel.UI
             string with = _replace.Text ?? "";
             int n = hits.Count(h => h.Replaceable);
             if (n == 0) { _status.Text = "These matches can't be replaced."; return; }
-            var q = MessageBox.Show(this, $"Replace “{_lastSpec.Text}” with “{with}” in {n:N0} cells?\n\nCtrl+Z in Excel undoes it.", "Chexcel – PowerFind",
+            var q = MessageBox.Show(this, $"Replace “{_lastSpec.Text}” with “{with}” in {n:N0} cells?\n\nCtrl+Z in Excel undoes it.", "Chexcel – SuperFind",
                                     MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (q != MessageBoxResult.Yes) { _status.Text = "Nothing replaced."; return; }
             var spec = _lastSpec;
@@ -340,11 +340,11 @@ namespace Chexcel.UI
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
                 string m;
-                try { m = PowerFind.Replace(spec, hits, with); }
-                catch (Exception ex) { Log.Error("PowerFind replace", ex); m = "Replace failed: " + ex.Message; }
+                try { m = SuperFind.Replace(spec, hits, with); }
+                catch (Exception ex) { Log.Error("SuperFind replace", ex); m = "Replace failed: " + ex.Message; }
                 // Search again so the list shows what is left, then the replace message.
                 List<FindHit> left = null;
-                try { left = PowerFind.Search(spec, out _); } catch { }
+                try { left = SuperFind.Search(spec, out _); } catch { }
                 UiThread.Post(() =>
                 {
                     if (left != null) { _view.Clear(); foreach (var h in left) _view.Add(h); }
@@ -369,7 +369,7 @@ namespace Chexcel.UI
                     Companion.FollowOwner(hwnd, excel);
                     UiThread.Post(() => Companion.SetExcelHwnd(this, excel));
                 }
-                catch (Exception ex) { Log.Error("PowerFind go to", ex); }
+                catch (Exception ex) { Log.Error("SuperFind go to", ex); }
                 if (keep)
                 {
                     SetForegroundWindow(hwnd);

@@ -39,7 +39,7 @@ namespace Chexcel
                 {
                     Hotkeys.RegisterAll();
                     Editing.FocusView.RecoverAfterRestart();
-                    Explorer.PowerWatch.Hook();
+                    Explorer.SuperWatch.Hook();
                     Dependencies.IndexManager.Hook();
                     Mapping.FormulaMap.Hook();
                 });

@@ -84,13 +84,13 @@ namespace Chexcel.UI
                 Button(x, "btnFwd", "Forward", CommandIds.JumpForward, "fwd", false, "Undo a jump back.");
                 Button(x, "btnPath", "Pathfinder", CommandIds.Pathfinder, "path", false, "Shortest formula chain from the active cell to an output.");
                 x.Append("<splitButton id='splitWatch' size='large'>");
-                Button(x, "btnWatch", "PowerWatch", CommandIds.PowerWatchAdd, "watch", true, "Watch the selected cells, with row labels and live values.", inSplit: true);
+                Button(x, "btnWatch", "SuperWatch", CommandIds.SuperWatchAdd, "watch", true, "Watch the selected cells, with row labels and live values.", inSplit: true);
                 x.Append("<menu id='menuWatch'>");
-                Button(x, "btnWatchAdd", "Add selection to PowerWatch", CommandIds.PowerWatchAdd, "watch", false, null, menu: true);
-                Button(x, "btnWatchOpen", "Open PowerWatch", CommandIds.PowerWatch, "watch", false, "Open the watch window without adding cells.", menu: true);
-                Button(x, "btnWatchClear", "Clear watches", CommandIds.PowerWatchClear, "cleanup", false, "Remove every watched cell.", menu: true);
+                Button(x, "btnWatchAdd", "Add selection to SuperWatch", CommandIds.SuperWatchAdd, "watch", false, null, menu: true);
+                Button(x, "btnWatchOpen", "Open SuperWatch", CommandIds.SuperWatch, "watch", false, "Open the watch window without adding cells.", menu: true);
+                Button(x, "btnWatchClear", "Clear watches", CommandIds.SuperWatchClear, "cleanup", false, "Remove every watched cell.", menu: true);
                 x.Append("</menu></splitButton>");
-                Button(x, "btnFind", "PowerFind", CommandIds.PowerFind, "find", true, "Find and replace, listing every match with its row label.");
+                Button(x, "btnFind", "SuperFind", CommandIds.SuperFind, "find", true, "Find and replace, listing every match with its row label.");
             });
 
             Group(x, "grpFormula", "Formula", () =>
