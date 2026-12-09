@@ -337,6 +337,19 @@ namespace Chexcel.Explorer
             return ctx;
         }
 
+        /// <summary>For the start-up warm-up (Infrastructure.Warmup): the reads the first explorer node makes, nothing evaluated.</summary>
+        internal void WarmUp(Excel.Range cell)
+        {
+            var ws = (Excel.Worksheet)cell.Worksheet;
+            RootBook = ((Excel.Workbook)ws.Parent).Name;
+            RootSheet = ws.Name;
+            ContextFor(cell);
+            TargetOf(cell).Display(RootBook, RootSheet);
+            SafeFormat(cell);
+            RowLabel(cell);
+            GetFormula2(cell);
+        }
+
         internal static string GetFormula2(Excel.Range cell)
         {
             try { return (string)cell.GetType().InvokeMember("Formula2", BindingFlags.GetProperty, null, cell, null); }

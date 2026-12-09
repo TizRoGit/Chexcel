@@ -37,8 +37,8 @@ namespace Chexcel.Explorer
             var root = Build(cell, mode);
             Log.Info($"Explorer {mode} root {root.Location} built in {sw.ElapsedMilliseconds} ms");
             var owner = new IntPtr(App.Hwnd);
-            UiThread.Post(() => ExplorerWindow.ShowRoot(owner, root, newSession: true));
-            PrewarmIndex();
+            // The dependency index is built once the window is on screen, not before it.
+            UiThread.Post(() => ExplorerWindow.ShowRoot(owner, root, newSession: true, sw, whenShown: PrewarmIndex));
         }
 
         private static ExplorerNode Build(Excel.Range cell, ExplorerMode mode) =>

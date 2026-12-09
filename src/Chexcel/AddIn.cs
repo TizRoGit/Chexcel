@@ -43,6 +43,14 @@ namespace Chexcel
                     Dependencies.IndexManager.Hook();
                     Mapping.FormulaMap.Hook();
                 });
+                // Make the first explorer of the session open quickly: compile its code in the background, and
+                // load an explorer window (not shown) once Excel is idle.
+                Warmup.Start();
+                var idle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                idle.Tick += (s, e) => { idle.Stop(); ExcelAsyncUtil.QueueAsMacro(Warmup.ExcelSide); };
+                UiThread.Post(idle.Start);
+                UiThread.Post(() => System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(ExplorerWindow.PrepareSpare)));
             }
             catch (Exception ex)
             {

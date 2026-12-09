@@ -14,6 +14,11 @@
   - **IFS** with no test TRUE no longer marks its first value as the branch in use.
   - **Defined names** checked the same way (constants, text, arrays, OFFSET / INDEX / INDIRECT names, LAMBDA names, sheet-scoped, 3-D, unions, names of names). **Relative names** (e.g. "column A of the same row") now show the cell for the formula's own row in the explorer, and Dependents / unused-input scans follow them per cell instead of treating them as one fixed cell. Names defined with INDIRECT show their value, and names using RAND show "(random)".
 - Copy Sum says so when the selection holds an error value, instead of failing.
+- **Faster explorer**:
+  - The first explorer of a session opens in about half the time (~0.55 s, was ~0.9–1 s). Chexcel gets its code and a window ready while Excel is idle after starting, and the dependency index is built after the window is on screen, not before.
+  - Long formulas open about twice as fast, and moving through their parts no longer redraws the formula box slowly (~6 ms, was ~60–80 ms per step).
+  - Expanding, collapsing and Expand All on large ranges update the tree in one step.
+- **Faster indexing**: the "indexing…" status bar message only appears when indexing is actually slow; it had cost a redraw per sheet (a 15-sheet workbook went from ~200–470 ms to ~35 ms).
 
 ## 1.0.2
 

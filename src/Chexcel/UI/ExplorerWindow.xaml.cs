@@ -28,8 +28,11 @@ namespace Chexcel.UI
             Color.FromRgb(0xA0, 0x40, 0x00), Color.FromRgb(0x5D, 0x6D, 0x7E),
         };
         private static readonly Brush HighlightBrush = Frozen(Color.FromRgb(0xC6, 0xE8, 0xE4));
+        private static readonly Brush FunctionBrush = Frozen(Color.FromRgb(0x0B, 0x6B, 0x6F));
 
-        private readonly ObservableCollection<RowItem> _rows = new ObservableCollection<RowItem>();
+        private readonly BatchCollection<RowItem> _rows = new BatchCollection<RowItem>();
+        /// <summary>Expanding or collapsing more rows than this updates the list in one go (then selects again).</summary>
+        private const int BatchRows = 40;
         private readonly HashSet<ExplorerNode> _expanded = new HashSet<ExplorerNode>();
         private readonly Stack<RootState> _rootHistory = new Stack<RootState>();
 
@@ -42,7 +45,7 @@ namespace Chexcel.UI
         }
         private readonly DispatcherTimer _navTimer;
         private ExplorerNode _root;
-        private bool _suppressNav;
+        private bool _suppressNav, _settingRoot;
         private bool _linesQueued;
 
         public ExplorerWindow()
@@ -57,6 +60,7 @@ namespace Chexcel.UI
             Closed += (s, e) =>
             {
                 if (_instance == this) _instance = null;
+                PrepareSpareWhenIdle(Dispatcher);
                 ExplorerController.ResetIncludeIndirect();
                 Highlighter.Stop();
                 ExplorerController.SetReturnShortcut(false);
@@ -92,18 +96,43 @@ namespace Chexcel.UI
             if (w != null && w.IsVisible) Companion.ShowAndActivate(w, w.FocusSelected);
         }
 
-        internal static void ShowRoot(IntPtr excelHwnd, ExplorerNode root, bool newSession)
+        /// <summary>
+        /// A window made ahead of time (not shown), so opening the explorer skips loading the window's layout.
+        /// Made when Excel is idle: after start-up and after each explorer window closes.
+        /// </summary>
+        private static ExplorerWindow _spare;
+
+        internal static void PrepareSpare()
+        {
+            if (_spare != null || _instance != null) return;
+            try { _spare = new ExplorerWindow(); }
+            catch (Exception ex) { Log.Error("Explorer: preparing window", ex); }
+        }
+
+        private static void PrepareSpareWhenIdle(Dispatcher d) =>
+            d.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(PrepareSpare));
+
+        internal static void ShowRoot(IntPtr excelHwnd, ExplorerNode root, bool newSession, System.Diagnostics.Stopwatch since = null, Action whenShown = null)
         {
             var w = _instance;
+            bool created = w == null;
+            long queued = since?.ElapsedMilliseconds ?? 0;
             if (w == null)
             {
-                w = new ExplorerWindow();
+                w = _spare ?? new ExplorerWindow();
+                _spare = null;
                 Companion.Attach(w, excelHwnd);
                 _instance = w;
             }
             if (newSession) { w._rootHistory.Clear(); w.IndirectBox.IsChecked = false; }
             w.SetRoot(root);
             Companion.ShowAndActivate(w, w.FocusSelected);
+            if (whenShown != null) w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, whenShown);
+            // Timing: from the command to the first frame on screen (ApplicationIdle runs after rendering).
+            if (since != null)
+                w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                    Log.Info($"Explorer window on screen {since.ElapsedMilliseconds} ms after the command " +
+                             $"(UI start {queued} ms{(created ? ", new window" : "")})")));
         }
 
         // ======================= tree building =======================
@@ -111,35 +140,46 @@ namespace Chexcel.UI
         private void SetRoot(ExplorerNode root, HashSet<ExplorerNode> expanded = null, ExplorerNode select = null)
         {
             _suppressNav = true;
+            _settingRoot = true; // the formula box is filled once, at the end
             _root = root;
-            _rows.Clear();
-            _expanded.Clear();
-            TitleText.Text = (root.Ctx?.Label ?? root.Owner?.Label ?? root.Location ?? root.Element) +
-                             (string.IsNullOrEmpty(root.Label) ? "" : "  ·  " + root.Label) +
-                             (string.IsNullOrEmpty(root.Value) ? "" : "  =  " + root.Value);
-            ModeText.Text = (root.Mode == ExplorerMode.Dependents ? "Dependents" : "Precedents") +
-                            (Settings.Current.ExplorerTrimInactive ? " · active path" : "");
-            // In dependents mode every row is another cell anyway, so no hop banding.
-            var rootRow = new RowItem(root, 0, 0, root.Mode == ExplorerMode.Dependents ? null : root.Owner ?? root.Ctx);
-            _rows.Add(rootRow);
-            if (expanded != null)
+            var batch = _rows.Batch(); // the whole tree arrives as one list change (selected again below)
+            try
             {
-                _expanded.UnionWith(expanded);
+                _rows.Clear();
+                _expanded.Clear();
+                TitleText.Text = (root.Ctx?.Label ?? root.Owner?.Label ?? root.Location ?? root.Element) +
+                                 (string.IsNullOrEmpty(root.Label) ? "" : "  ·  " + root.Label) +
+                                 (string.IsNullOrEmpty(root.Value) ? "" : "  =  " + root.Value);
+                ModeText.Text = (root.Mode == ExplorerMode.Dependents ? "Dependents" : "Precedents") +
+                                (Settings.Current.ExplorerTrimInactive ? " · active path" : "");
+                // In dependents mode every row is another cell anyway, so no hop banding.
+                var rootRow = new RowItem(root, 0, 0, root.Mode == ExplorerMode.Dependents ? null : root.Owner ?? root.Ctx);
+                _rows.Add(rootRow);
+                if (expanded != null)
+                {
+                    _expanded.UnionWith(expanded);
+                }
+                else if (root.ChildrenLoaded && root.HasChildren)
+                {
+                    _expanded.Add(root);
+                    if (root.Children.Count == 1 && root.Children[0].ChildrenLoaded) _expanded.Add(root.Children[0]);
+                }
+                if (_expanded.Contains(root) && root.ChildrenLoaded && root.HasChildren)
+                {
+                    rootRow.IsExpanded = true;
+                    InsertChildren(rootRow);
+                }
+                batch.Dispose();
+                var selectRow = select != null ? _rows.FirstOrDefault(r => r.Node == select) : null;
+                // Default: select the main expression (or the root if there is none).
+                if (selectRow != null) Tree.SelectedItem = selectRow;
+                else Tree.SelectedIndex = _rows.Count > 1 ? 1 : 0;
             }
-            else if (root.ChildrenLoaded && root.HasChildren)
+            finally
             {
-                _expanded.Add(root);
-                if (root.Children.Count == 1 && root.Children[0].ChildrenLoaded) _expanded.Add(root.Children[0]);
+                batch.Dispose();
+                _settingRoot = false;
             }
-            if (_expanded.Contains(root) && root.ChildrenLoaded && root.HasChildren)
-            {
-                rootRow.IsExpanded = true;
-                InsertChildren(rootRow);
-            }
-            var selectRow = select != null ? _rows.FirstOrDefault(r => r.Node == select) : null;
-            // Default: select the main expression (or the root if there is none).
-            if (selectRow != null) Tree.SelectedItem = selectRow;
-            else Tree.SelectedIndex = _rows.Count > 1 ? 1 : 0;
             ShowFormula(Tree.SelectedItem as RowItem);
             _suppressNav = false;
         }
@@ -181,7 +221,7 @@ namespace Chexcel.UI
             {
                 _expanded.Add(row.Node);
                 row.IsExpanded = true;
-                InsertChildren(row);
+                InsertChildrenBatched(row);
                 after?.Invoke();
                 return;
             }
@@ -192,7 +232,7 @@ namespace Chexcel.UI
                 if (!_rows.Contains(row)) return; // tree was replaced meanwhile
                 _expanded.Add(row.Node);
                 row.IsExpanded = n.HasChildren;
-                if (n.HasChildren) InsertChildren(row);
+                if (n.HasChildren) InsertChildrenBatched(row);
                 after?.Invoke();
             });
         }
@@ -200,10 +240,13 @@ namespace Chexcel.UI
         private void Collapse(RowItem row)
         {
             if (!row.IsExpanded) return;
-            int i = _rows.IndexOf(row) + 1;
-            while (i < _rows.Count && _rows[i].Depth > row.Depth) _rows.RemoveAt(i);
+            int i = _rows.IndexOf(row) + 1, end = i;
+            while (end < _rows.Count && _rows[end].Depth > row.Depth) end++;
+            using (end - i > BatchRows ? _rows.Batch() : null)
+                for (int k = end - 1; k >= i; k--) _rows.RemoveAt(k); // from the end: nothing after it moves
             _expanded.Remove(row.Node);
             row.IsExpanded = false;
+            if (end - i > BatchRows) Reselect(row);
         }
 
         private void ExpandAll(RowItem row)
@@ -213,11 +256,14 @@ namespace Chexcel.UI
             {
                 row.IsLoading = false;
                 if (!_rows.Contains(row)) return;
-                Collapse(row);
-                MarkLoadedExpanded(row.Node);
-                row.IsExpanded = row.Node.HasChildren;
-                InsertChildren(row);
-                Select(row);
+                using (_rows.Batch())
+                {
+                    Collapse(row);
+                    MarkLoadedExpanded(row.Node);
+                    row.IsExpanded = row.Node.HasChildren;
+                    InsertChildren(row);
+                }
+                Reselect(row);
             });
         }
 
@@ -235,6 +281,24 @@ namespace Chexcel.UI
             int i = _rows.IndexOf(row) - 1;
             while (i >= 0 && _rows[i].Depth >= row.Depth) i--;
             return i >= 0 ? _rows[i] : null;
+        }
+
+        /// <summary>Inserts children, as one list change when there are many (keeping the selection).</summary>
+        private void InsertChildrenBatched(RowItem row)
+        {
+            if ((row.Node.Children?.Count ?? 0) <= BatchRows) { InsertChildren(row); return; }
+            var selected = Tree.SelectedItem as RowItem;
+            using (_rows.Batch()) InsertChildren(row);
+            Reselect(selected ?? row);
+        }
+
+        /// <summary>After a batched change (which clears the list's selection): select the row again without moving Excel.</summary>
+        private void Reselect(RowItem row)
+        {
+            bool was = _suppressNav;
+            _suppressNav = true;
+            try { Select(row); }
+            finally { _suppressNav = was; }
         }
 
         private void Select(RowItem row)
@@ -262,7 +326,7 @@ namespace Chexcel.UI
         private void Tree_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             var row = Tree.SelectedItem as RowItem;
-            ShowFormula(row);
+            if (!_settingRoot) ShowFormula(row); // SetRoot shows it once at the end
             _highlightTimer.Stop();
             _highlightTimer.Start();
             if (_suppressNav || row == null) return;
@@ -273,6 +337,11 @@ namespace Chexcel.UI
         private void ShowFormula(RowItem row)
         {
             FormulaText.Inlines.Clear();
+            ShowFormulaCore(row);
+        }
+
+        private void ShowFormulaCore(RowItem row)
+        {
             var node = row?.Node;
             var owner = node?.Owner;
             if (owner?.Formula == null || owner.Parse == null)
@@ -292,8 +361,33 @@ namespace Chexcel.UI
 
             bool highlight = node.SpanStart >= 0 && !(node.Kind == NodeKind.Cell && node.SpanStart <= 1 && node.SpanEnd >= owner.Formula.Length);
             var colours = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
+            // Built apart and added in one go; neighbouring plain tokens with the same look share one run (a long
+            // formula has hundreds of tokens, and this runs each time the selection moves).
+            var inlines = new List<Inline>();
+            Run plain = null;
             foreach (var tok in owner.Parse.Tokens)
             {
+                bool lit = highlight && tok.Start >= node.SpanStart && tok.End <= node.SpanEnd;
+                bool clickable = tok.Type == TokenType.Reference || tok.Type == TokenType.Name || tok.Type == TokenType.StructuredRef;
+                if (!clickable)
+                {
+                    Brush fg = tok.Type == TokenType.Function ? FunctionBrush
+                             : tok.Type == TokenType.String || tok.Type == TokenType.Number ? Brushes.DimGray : null;
+                    var weight = lit && tok.Type != TokenType.Whitespace ? FontWeights.Bold : FontWeights.Normal;
+                    var bg = lit ? HighlightBrush : null;
+                    if (plain != null && plain.Foreground == (fg ?? plain.Foreground) && fg == (Brush)plain.Tag &&
+                        plain.Background == bg && (plain.FontWeight == weight || tok.Type == TokenType.Whitespace))
+                    {
+                        plain.Text += tok.Text;
+                        continue;
+                    }
+                    plain = new Run(tok.Text) { Tag = fg, FontWeight = weight };
+                    if (fg != null) plain.Foreground = fg;
+                    if (bg != null) plain.Background = bg;
+                    inlines.Add(plain);
+                    continue;
+                }
+                plain = null;
                 var run = new Run(tok.Text);
                 if (tok.Type == TokenType.Reference || tok.Type == TokenType.Name || tok.Type == TokenType.StructuredRef)
                 {
@@ -304,22 +398,17 @@ namespace Chexcel.UI
                     var t = tok;
                     run.MouseLeftButtonDown += (s, e) => { e.Handled = true; JumpToToken(row, t); };
                 }
-                else if (tok.Type == TokenType.Function)
-                {
-                    run.Foreground = Frozen(Color.FromRgb(0x0B, 0x6B, 0x6F));
-                }
-                else if (tok.Type == TokenType.String || tok.Type == TokenType.Number)
-                {
-                    run.Foreground = Brushes.DimGray;
-                }
-
-                if (highlight && tok.Start >= node.SpanStart && tok.End <= node.SpanEnd)
+                if (lit)
                 {
                     run.Background = HighlightBrush;
-                    if (tok.Type != TokenType.Whitespace) run.FontWeight = FontWeights.Bold;
+                    run.FontWeight = FontWeights.Bold;
                 }
-                FormulaText.Inlines.Add(run);
+                inlines.Add(run);
             }
+            // One container added once: adding hundreds of runs one by one to the shown text cost ~50 ms.
+            var all = new Span();
+            all.Inlines.AddRange(inlines);
+            FormulaText.Inlines.Add(all);
         }
 
         private bool _showSimplified;

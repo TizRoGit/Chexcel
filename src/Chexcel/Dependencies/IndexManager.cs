@@ -29,6 +29,10 @@ namespace Chexcel.Dependencies
         private static readonly Dictionary<string, string> _sheetSignature = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, DateTime> _namesRead = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private static Excel.Application _app; // strong reference keeps the event sink alive
+        /// <summary>Time since the current index build started; the status bar shows progress only once it is slow.</summary>
+        private static readonly Stopwatch _buildClock = new Stopwatch();
+        private static bool _statusShown;
+        private const int StatusAfterMs = 300;
 
         public static DependencyIndex Index => _index;
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
@@ -139,6 +143,7 @@ namespace Chexcel.Dependencies
         {
             string book = wb.Name;
             var sw = Stopwatch.StartNew();
+            _buildClock.Restart();
             _index.RemoveBook(book);
             var sheets = new List<Excel.Worksheet>();
             foreach (Excel.Worksheet ws in wb.Worksheets) sheets.Add(ws);
@@ -155,14 +160,19 @@ namespace Chexcel.Dependencies
             int formulas = sheets.Sum(s => _index.Groups(book, s.Name).Sum(g => g.Cells));
             int groups = sheets.Sum(s => _index.Groups(book, s.Name).Count());
             Log.Info($"Indexed {book}: {formulas:N0} formulas in {groups:N0} groups, {sheets.Count} sheets, {sw.ElapsedMilliseconds} ms");
-            try { App.StatusBar = false; } catch { }
+            _buildClock.Reset();
+            if (_statusShown) { _statusShown = false; try { App.StatusBar = false; } catch { } }
         }
 
         private static void BuildSheet(string book, Excel.Worksheet ws)
         {
             var sw = Stopwatch.StartNew();
             string sheet = ws.Name;
-            try { App.StatusBar = $"Chexcel: indexing {sheet}…"; } catch { }
+            // Setting the status bar costs a redraw: only during a book build that is already taking a while.
+            if (_buildClock.IsRunning && _buildClock.ElapsedMilliseconds > StatusAfterMs)
+            {
+                try { App.StatusBar = $"Chexcel: indexing {sheet}…"; _statusShown = true; } catch { }
+            }
 
             var ur = ws.UsedRange;
             int row0 = ur.Row, col0 = ur.Column, rows = ur.Rows.Count, cols = ur.Columns.Count;
@@ -177,10 +187,13 @@ namespace Chexcel.Dependencies
                 chunks.Add((r, col0, ReadR1C1(rng)));
             }
 
+            long read = sw.ElapsedMilliseconds;
             _index.BuildSheet(book, sheet, chunks, (r, c) => ExplorerEngine.GetFormula2((Excel.Range)ws.Cells[r, c]));
+            long parsed = sw.ElapsedMilliseconds;
             ResolveDynamic(book, ws);
             if (sw.ElapsedMilliseconds > 200)
-                Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms");
+                Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms " +
+                         $"(read {read}, groups {parsed - read}, OFFSET/INDIRECT {sw.ElapsedMilliseconds - parsed})");
         }
 
         private static object[,] ReadR1C1(Excel.Range rng)
