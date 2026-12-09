@@ -93,7 +93,7 @@ namespace Chexcel.Editing
         }
 
         /// <summary>
-        /// Excel thread: inserts the symbol, reports in the status bar, and remembers it for Ctrl+Alt+Y.
+        /// Excel thread: inserts the symbol, reports in the status bar, and remembers it for "Insert last symbol again".
         /// When the symbol cannot go in the cell (formula, number, cell being edited) it is copied instead.
         /// </summary>
         public static void Run(SymbolInfo s)
@@ -115,11 +115,11 @@ namespace Chexcel.Editing
             App.StatusBar = "Chexcel: " + message;
         }
 
-        /// <summary>Ctrl+Alt+Y: the last symbol again.</summary>
+        /// <summary>Insert last symbol again.</summary>
         public static void RunLast()
         {
             var s = FromText(Settings.Current.LastSymbol);
-            if (s == null) { App.StatusBar = "Chexcel: pick a symbol from Chexcel ▸ Symbols first; Ctrl+Alt+Y then inserts it again."; return; }
+            if (s == null) { App.StatusBar = "Chexcel: pick a symbol from Chexcel ▸ Symbols first; Insert last symbol again then repeats it."; return; }
             Run(s);
         }
 

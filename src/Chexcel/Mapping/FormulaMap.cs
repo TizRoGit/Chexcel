@@ -215,7 +215,7 @@ namespace Chexcel.Mapping
 
             Log.Info($"Formula map on {sheet}: {map.Counts.Values.Sum():N0} cells, {cache.Count} distinct formulas, " +
                      $"{map.Inconsistent} inconsistent, {map.Changes} pattern changes, {map.Saved.Count} fill blocks saved, {map.Ms} ms");
-            App.StatusBar = $"Chexcel: formula map on '{sheet}' ({map.Inconsistent} inconsistent formulas). Ctrl+Alt+M again to remove.";
+            App.StatusBar = $"Chexcel: formula map on '{sheet}' ({map.Inconsistent} inconsistent formulas). Formula Map again to remove.";
             if (showLegend) ShowLegend(map);
             return map;
         }
@@ -350,7 +350,7 @@ namespace Chexcel.Mapping
                 var sheets = string.Join(", ", maps.Select(m => m.SheetName));
                 var answer = System.Windows.Forms.MessageBox.Show(new ExcelWindow(),
                     $"The Chexcel formula map is showing on: {sheets}.\n\nRemove it before saving?\n\n" +
-                    "Yes: restore the original colours, then save.\nNo: save with the map (Ctrl+Alt+M on that sheet removes it later).\nCancel: don't save.",
+                    "Yes: restore the original colours, then save.\nNo: save with the map (Formula Map on that sheet removes it later).\nCancel: don't save.",
                     "Chexcel formula map", System.Windows.Forms.MessageBoxButtons.YesNoCancel, System.Windows.Forms.MessageBoxIcon.Question);
                 if (answer == System.Windows.Forms.DialogResult.Cancel) { cancel = true; return; }
                 if (answer == System.Windows.Forms.DialogResult.Yes)

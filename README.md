@@ -1,6 +1,6 @@
 # Chexcel
 
-A free, open-source model-auditing and productivity add-in for Microsoft Excel on Windows, for people who build and review financial models. It brings together the kinds of tools found in formula explorers, audit kits and banking productivity add-ins: a keyboard-driven formula explorer, formula maps, sheet and workbook compare, formula simplification, auto-colouring and a set of hotkeys.
+A free, open-source model-auditing and productivity add-in for Microsoft Excel on Windows, for people who build and review financial models. It brings together the kinds of tools found in formula explorers, audit kits and banking productivity add-ins: a keyboard-driven formula explorer, formula maps, sheet and workbook compare, formula simplification, auto-colouring and optional keyboard shortcuts.
 
 Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no administrator rights needed**.
 
@@ -15,7 +15,7 @@ Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no admi
 | **Audit** | Formula Map with exact format restore, Trace Error, Compare (two sheets or workbooks; inserted rows and columns lined up; comparison report workbook with a summary per sheet and a sheet of differences for each), unique formulas, hardcoded numbers in formulas, external links, unused inputs, dead calculations, calculation flow, names manager, Deltas sheet (choose the start cell; red tabs). |
 | **Tools** | Macro explorer, Chart Builder (column, bar, line, area, column / line and area / line combos, pie, doughnut, scatter, bridge, football field; optional dynamic ranges), Export chart as SVG, Clean Up (zoom level of your choice), Tidy Styles and Number Formats (delete unused styles and formats, merge duplicate styles and formats), Sheet Index, Optimisation Report (volatile formulas, conditional formats, unused space per sheet), Unapply Names, delete comments and notes, unhide / re-hide sheets, toggle gridlines and R1C1. Focus View (collapse the ribbon to its tabs, keep the Quick Access Toolbar, hide the bars and headings; again to restore). File: show in folder, copy file path, duplicate file. |
 
-All hotkeys can be changed in **Chexcel → Settings**. The full list is in the [user guide](docs/USER-GUIDE.txt).
+No keyboard shortcuts are set by default. Set your own in **Chexcel → Settings**, or click **Suggested keys** there for a ready-made Ctrl+Alt set (listed in the [user guide](docs/USER-GUIDE.txt)).
 
 ## Install
 

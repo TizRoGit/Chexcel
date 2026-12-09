@@ -14,7 +14,10 @@ WHAT'S IN IT
             (a teal bar marks the branch Excel is using, e.g. the 0 in IF(x=y,1,0) when x≠y), trim inactive branches,
             simplified formula, highlight on the grid (temporary pink / blue fills, put back when the
             explorer closes or before saving), drill into other cells (shaded rows = outside the
-            formula you started from). Back / Forward, Pathfinder.
+            formula you started from). Back / Forward, Pathfinder. A 3-D reference such as
+            SUM(Sheet1:Sheet20!B5) opens into one row per sheet. Include indirect (tickbox at the bottom,
+            off each time the explorer opens) follows OFFSET and INDIRECT to the cells they point at now,
+            for precedents and dependents.
             PowerWatch: a watch window that keeps each cell's row label and period (from the timeline
             above it), live values, the change since a baseline (shaded, with % change), go to cell,
             rename, reorder, copy as a table. Follows inserted rows; closing a workbook clears its watches.
@@ -55,8 +58,7 @@ WHAT'S IN IT
             field; any series as column / line / area, on the right axis if you like; optional dynamic
             ranges). Export chart as SVG (Chart Builder drop-down) for Word / PowerPoint.
             Focus View: collapses the ribbon to its tabs (the Quick Access Toolbar stays) and hides the
-            formula bar, status bar and headings for more grid; again
-            (Ctrl+Alt+X) puts everything back. File menu: Show in folder, Copy file path, Duplicate file.
+            formula bar, status bar and headings for more grid; again puts everything back. File menu: Show in folder, Copy file path, Duplicate file.
             Clean Up (A1, zoom, grouping collapsed on every sheet; Set zoom level… in its drop-down,
             85% by default).
             Utilities: Tidy Styles and Number Formats (deletes unused cell styles and number formats,
@@ -66,7 +68,8 @@ WHAT'S IN IT
             names in formulas replaced by their cells; undoable), Multiply By, Delete comments
             and notes (selection / sheet / workbook), Unhide / Re-hide sheets, Toggle gridlines, Toggle R1C1.
 
-DEFAULT HOTKEYS (change them in Chexcel > Settings)
+KEYBOARD SHORTCUTS
+  None are set by default. Set your own in Chexcel > Settings, or click Suggested keys there for this set:
   Ctrl+Alt+[   Explore precedents        Ctrl+Alt+]   Explore dependents
   Ctrl+Alt+Left / Right   Jump back / forward
   Ctrl+Alt+V   Paste duplicate           Ctrl+Alt+L   Paste link
@@ -94,5 +97,5 @@ NOTES
     validation or conditional formatting.
   - Deleting comments and notes cannot be undone (Chexcel asks first).
   - Explorer highlighting changes cell fills for a moment, so Excel's own undo list is cleared while
-    the explorer is open (Chexcel edits can still be undone with Ctrl+Alt+Z).
+    the explorer is open (Chexcel edits can still be undone with Undo Chexcel).
   - Log file: %LOCALAPPDATA%\Chexcel\chexcel.log

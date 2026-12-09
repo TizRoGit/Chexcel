@@ -458,15 +458,7 @@ namespace Chexcel.Explorer
             {
                 if (col <= 1) return "";
                 if (_rowLabels.TryGetValue(row * 20000 + col, out var hit)) return hit;
-                string label = "";
-                try
-                {
-                    int from = Math.Max(1, col - 40);
-                    var values = Block(row, from, row, col - 1);
-                    label = Audit.AuditTools.RowLabel(values, 1, values.GetLength(1));
-                }
-                catch { }
-                return _rowLabels[row * 20000 + col] = label;
+                return _rowLabels[row * 20000 + col] = SheetLabels.RowLabel(_ws, row, col);
             }
 
             /// <summary>The period heading above the cell (timeline row), else the column heading.</summary>

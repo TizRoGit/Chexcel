@@ -348,28 +348,14 @@ namespace Chexcel.Charts
             return 0;
         }
 
-        /// <summary>Live reference to the row's label: the nearest text cell to the left of the data.</summary>
+        /// <summary>Live reference to the row's label (the sheet's label column, units and tags skipped; see SheetLabels).</summary>
         private static string RowLabel(Excel.Worksheet ws, int row, int firstCol)
         {
-            // Models put units ("£'000", "flag", "#") between the label and the numbers; skip those.
-            string fallback = null;
-            for (int c = firstCol - 1; c >= 1 && c >= firstCol - 30; c--)
-            {
-                var v = ((Excel.Range)ws.Cells[row, c]).Value2;
-                if (!(v is string s) || s.Trim().Length == 0) continue;
-                string reference = "=" + SheetRefText(ws, A1Area.FromCell(row, c));
-                if (!LooksLikeUnit(s.Trim())) return reference;
-                if (fallback == null) fallback = reference;
-            }
-            return fallback;
+            int c = Explorer.SheetLabels.RowLabelColumn(ws, row, firstCol);
+            return c > 0 ? "=" + SheetRefText(ws, A1Area.FromCell(row, c)) : null;
         }
 
-        private static readonly System.Text.RegularExpressions.Regex UnitPattern = new System.Text.RegularExpressions.Regex(
-            @"^([£$€¥]|#|%|x|'?000|m|k|bn|flag|date|days?|months?|years?|fy|mw|mwh|mwac|gwh|ratio|factor|check|n/?a)\b",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
-        private static bool LooksLikeUnit(string s) =>
-            s.Length <= 3 || s.Contains("'000") || UnitPattern.IsMatch(s) && s.Length <= 12;
+        private static bool LooksLikeUnit(string s) => Formats.RowLabels.IsUnit(s) || Formats.RowLabels.IsCode(s);
 
         /// <summary>Live reference to a column's header: the nearest text cell above the data.</summary>
         private static string ColumnLabel(Excel.Worksheet ws, int firstRow, int col)

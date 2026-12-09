@@ -40,6 +40,10 @@ namespace Chexcel.Infrastructure
             Registered.Clear();
         }
 
+        /// <summary>" (Ctrl+Alt+W)" when the user has given the command a shortcut, else "". For UI text.</summary>
+        public static string Hint(string commandId) =>
+            Settings.Current.Hotkeys.TryGetValue(commandId, out var k) && !string.IsNullOrEmpty(k) ? " (" + Describe(k) + ")" : "";
+
         /// <summary>Human-readable form of an OnKey string, e.g. "^%[" → "Ctrl+Alt+[".</summary>
         public static string Describe(string onKey)
         {

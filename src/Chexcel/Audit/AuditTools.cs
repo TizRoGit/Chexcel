@@ -81,7 +81,7 @@ namespace Chexcel.Audit
                         cells += k - j + 1;
                         rows.Add(new ResultRow
                         {
-                            Cells = new string[] { ws.Name, area.ToAddress(), RowLabel(values, i, j), (k - j + 1).ToString("N0"), sample,
+                            Cells = new string[] { ws.Name, area.ToAddress(), Explorer.SheetLabels.RowLabel(ws, colStart, col => col >= c0 && col < c0 + nc ? values[i, col - c0 + 1] : null), (k - j + 1).ToString("N0"), sample,
                                             inputs ? "" : formulas[i, j] as string },
                             Target = new NavTarget { Workbook = book, Sheet = ws.Name, Address = area.ToAddress() },
                         });
@@ -104,25 +104,6 @@ namespace Chexcel.Audit
                 Rows = rows,
             });
         }
-
-        /// <summary>Nearest text to the left in the same row (skipping unit cells like "£'000").</summary>
-        internal static string RowLabel(object[,] values, int i, int j)
-        {
-            string fallback = null;
-            for (int c = j - 1; c >= 1 && c >= j - 30; c--)
-            {
-                if (!(values[i, c] is string s) || s.Trim().Length == 0) continue;
-                if (!LooksLikeUnit(s.Trim())) return s.Trim();
-                if (fallback == null) fallback = s.Trim();
-            }
-            return fallback ?? "";
-        }
-
-        private static readonly Regex UnitPattern = new Regex(
-            @"^([£$€¥]|#|%|x|'?000|m|k|bn|flag|date|days?|months?|years?|fy|mw|mwh|ratio|factor|check|n/?a)\b",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        private static bool LooksLikeUnit(string s) => s.Length <= 3 || s.Contains("'000") || (UnitPattern.IsMatch(s) && s.Length <= 12);
 
         // ===================== unique formulas =====================
 
@@ -448,10 +429,9 @@ namespace Chexcel.Audit
                 var ws = (Excel.Worksheet)App.Workbooks[b].Worksheets[s];
                 var cell = (Excel.Range)ws.Cells[r, c];
                 var formula = cell.HasFormula is bool hf && hf ? ExplorerEngine.GetFormula2(cell) : "(input)";
-                var labels = Editing.CellSnapshot.As2D(ws.Range[ws.Cells[r, Math.Max(1, c - 30)], ws.Cells[r, c]].Value2);
                 rows.Add(new ResultRow
                 {
-                    Cells = new string[] { (i + 1).ToString(), Label((b, s, r, c)), RowLabel(labels, 1, labels.GetLength(1)),
+                    Cells = new string[] { (i + 1).ToString(), Label((b, s, r, c)), Explorer.SheetLabels.RowLabel(ws, r, c),
                                     ValueFormatter.Format(cell.Value2, ValueFormatter.NumberFormatOf(cell)), formula },
                     Target = new NavTarget { Workbook = b, Sheet = s, Address = A1Area.ColumnName(c) + r },
                     Strong = i == 0 || i == path.Count - 1,

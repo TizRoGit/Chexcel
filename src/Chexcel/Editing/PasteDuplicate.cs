@@ -19,7 +19,7 @@ namespace Chexcel.Editing
 
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
 
-        /// <summary>Ctrl+Alt+V: paste the copied cells' exact contents into the selection.</summary>
+        /// <summary>Paste Duplicate: paste the copied cells' exact contents into the selection.</summary>
         public static void Paste()
         {
             if (!(App.Selection is Excel.Range dest)) return;
@@ -80,7 +80,7 @@ namespace Chexcel.Editing
         }
 
         /// <summary>
-        /// Ctrl+Alt+L: a link to each copied cell (=Sheet!B4), relative so it can be filled on. Blank source cells are
+        /// Paste Link: a link to each copied cell (=Sheet!B4), relative so it can be filled on. Blank source cells are
         /// linked too, like Excel's Paste Link. The pasted block has the copied block's shape.
         /// </summary>
         public static void PasteLink()

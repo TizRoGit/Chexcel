@@ -98,11 +98,32 @@ namespace Chexcel.Dependencies
             }
         }
 
-        public static List<DependentHit> Dependents(NavTarget t)
+        public static List<DependentHit> Dependents(NavTarget t, bool includeDynamic = true)
         {
             EnsureFresh();
             if (!A1Area.TryParse(t.Address.Replace("$", ""), out var area)) return new List<DependentHit>();
-            return _index.Dependents(t.Workbook, t.Sheet, area);
+            return _index.Dependents(t.Workbook, t.Sheet, area, int.MaxValue, includeDynamic);
+        }
+
+        /// <summary>
+        /// Works out again where every OFFSET / INDIRECT / spill reference points now (they move as inputs change).
+        /// For the explorer's Include indirect option. Excel thread.
+        /// </summary>
+        public static void RefreshDynamic()
+        {
+            EnsureFresh();
+            var sw = Stopwatch.StartNew();
+            foreach (Excel.Workbook wb in App.Workbooks)
+            {
+                string book = wb.Name;
+                if (!_builtBooks.Contains(book)) continue;
+                foreach (Excel.Worksheet ws in wb.Worksheets)
+                {
+                    try { ResolveDynamic(book, ws); }
+                    catch (Exception ex) { Log.Error("Refreshing indirect references on " + ws.Name, ex); }
+                }
+            }
+            Log.Info($"Indirect references refreshed in {sw.ElapsedMilliseconds} ms");
         }
 
         // ===================== building =====================

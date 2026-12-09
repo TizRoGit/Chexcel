@@ -58,7 +58,7 @@ namespace Chexcel.Infrastructure
         /// <summary>Symbols menu: a currency symbol on numbers applies a currency number format (values stay numbers).</summary>
         [DataMember(Order = 13)] public bool SymbolCurrencyAsFormat { get; set; } = true;
 
-        /// <summary>The last symbol inserted from the Symbols menu (Ctrl+Alt+Y inserts it again).</summary>
+        /// <summary>The last symbol inserted from the Symbols menu ("Insert last symbol again" repeats it).</summary>
         [DataMember(Order = 14)] public string LastSymbol { get; set; }
 
         /// <summary>Auto-colour font colour per cell type, "#RRGGBB"; empty = leave that type's colour alone.</summary>
@@ -79,6 +79,12 @@ namespace Chexcel.Infrastructure
 
         /// <summary>PowerFind options, kept between searches.</summary>
         [DataMember(Order = 21)] public string FindOptions { get; set; }
+
+        /// <summary>
+        /// 1 from 1.0.2, when shortcuts became opt-in. Older files had every suggested shortcut switched on: those still
+        /// set to the suggested key are cleared once; shortcuts the user changed are kept.
+        /// </summary>
+        [DataMember(Order = 22)] public int HotkeysVersion { get; set; } = 1;
 
         /// <summary>Auto-colour categories, in menu order: key, label.</summary>
         public static readonly (string Key, string Label)[] AutoColourKinds =
@@ -126,9 +132,19 @@ namespace Chexcel.Infrastructure
             HighlightFill = "#FFFF00";
             HighlightFont = "";
             Watches = new List<WatchItem>();
+            HotkeysVersion = 0;
         }
 
-        public static Dictionary<string, string> DefaultHotkeys() => new Dictionary<string, string>
+        /// <summary>No shortcuts by default: every command is listed, unbound. Users pick their own in Settings.</summary>
+        public static Dictionary<string, string> DefaultHotkeys()
+        {
+            var d = new Dictionary<string, string>();
+            foreach (var id in SuggestedHotkeys().Keys) d[id] = "";
+            return d;
+        }
+
+        /// <summary>A ready-made set offered by the Settings window's "Suggested keys" button.</summary>
+        public static Dictionary<string, string> SuggestedHotkeys() => new Dictionary<string, string>
         {
             // [ ] { } ( ) ~ + ^ % must be wrapped in braces for OnKey.
             [CommandIds.ExplorePrecedents] = "^%{[}",
@@ -162,18 +178,26 @@ namespace Chexcel.Infrastructure
             {
                 if (File.Exists(FilePath))
                 {
+                    Settings s;
                     using (var fs = File.OpenRead(FilePath))
+                        s = (Settings)Serializer().ReadObject(fs);
+                    bool migrated = s.HotkeysVersion < 1;
+                    if (migrated)
                     {
-                        var s = (Settings)Serializer().ReadObject(fs);
-                        // Fill in any commands added since the file was written.
-                        foreach (var kv in DefaultHotkeys())
-                            if (!s.Hotkeys.ContainsKey(kv.Key)) s.Hotkeys[kv.Key] = kv.Value;
-                        foreach (var id in RetiredCommands) s.Hotkeys.Remove(id);
-                        foreach (var kv in DefaultAutoColours())
-                            if (s.AutoColours == null || !s.AutoColours.ContainsKey(kv.Key)) (s.AutoColours = s.AutoColours ?? new Dictionary<string, string>())[kv.Key] = kv.Value;
-                        Current = s;
-                        return;
+                        foreach (var kv in SuggestedHotkeys())
+                            if (s.Hotkeys.TryGetValue(kv.Key, out var k) && k == kv.Value) s.Hotkeys[kv.Key] = "";
+                        s.HotkeysVersion = 1;
+                        Log.Info("Shortcuts are now opt-in: suggested shortcuts cleared, your own kept");
                     }
+                    // Fill in any commands added since the file was written.
+                    foreach (var kv in DefaultHotkeys())
+                        if (!s.Hotkeys.ContainsKey(kv.Key)) s.Hotkeys[kv.Key] = kv.Value;
+                    foreach (var id in RetiredCommands) s.Hotkeys.Remove(id);
+                    foreach (var kv in DefaultAutoColours())
+                        if (s.AutoColours == null || !s.AutoColours.ContainsKey(kv.Key)) (s.AutoColours = s.AutoColours ?? new Dictionary<string, string>())[kv.Key] = kv.Value;
+                    Current = s;
+                    if (migrated) Save(); // after the file is closed
+                    return;
                 }
             }
             catch (Exception ex)

@@ -136,7 +136,7 @@ namespace Chexcel.Editing
         // ===================== highlight =====================
 
         /// <summary>
-        /// Ctrl+Alt+H: fills the selection with the highlight colour (and sets the text colour if one is chosen).
+        /// Highlight: fills the selection with the highlight colour (and sets the text colour if one is chosen).
         /// If the first cell already has the highlight fill, removes it instead.
         /// </summary>
         public static void ToggleHighlight()
@@ -168,7 +168,7 @@ namespace Chexcel.Editing
             sel.Interior.Color = fill.Value;
             if (font != null) sel.Font.Color = font.Value;
             UndoManager.RegisterExcelUndo();
-            App.StatusBar = $"Chexcel: highlighted {sel.Address[false, false]}. Again (Ctrl+Alt+H) removes it.";
+            App.StatusBar = $"Chexcel: highlighted {sel.Address[false, false]}. Highlight again removes it.";
         }
 
         /// <summary>Removes fills from the selection; text in the highlight text colour goes back to automatic.</summary>

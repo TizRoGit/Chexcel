@@ -201,11 +201,24 @@ namespace Chexcel.UI
             }
         }
 
+        /// <summary>Clears every shortcut (the default). Other options are left as they are.</summary>
         private void Reset_Click(object sender, RoutedEventArgs e)
         {
-            var defaults = Settings.DefaultHotkeys();
-            foreach (var b in _bindings) b.Key = defaults.TryGetValue(b.Id, out var k) ? k : "";
-            LiveNavigate.IsChecked = true;
+            foreach (var b in _bindings) b.Key = "";
+            Validate();
+        }
+
+        /// <summary>Fills in the suggested Ctrl+Alt set; commands without a suggestion keep what they have.</summary>
+        private void Suggested_Click(object sender, RoutedEventArgs e)
+        {
+            var suggested = Settings.SuggestedHotkeys();
+            foreach (var b in _bindings)
+                if (suggested.TryGetValue(b.Id, out var k))
+                {
+                    // Free the key first if another command already uses it.
+                    foreach (var other in _bindings) if (other != b && other.Key == k) other.Key = "";
+                    b.Key = k;
+                }
             Validate();
         }
 

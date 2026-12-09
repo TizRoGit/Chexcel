@@ -82,7 +82,7 @@ namespace Chexcel.UI
             };
             DockPanel.SetDock(remove, Dock.Right);
             fp.Children.Add(remove);
-            fp.Children.Add(new TextBlock { Text = "Ctrl+Alt+M toggles", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+            fp.Children.Add(new TextBlock { Text = "Formula Map again removes it", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
             footer.Child = fp;
             DockPanel.SetDock(footer, Dock.Bottom);
             root.Children.Add(footer);

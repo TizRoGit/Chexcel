@@ -8,7 +8,7 @@ namespace Chexcel.Explorer
 {
     /// <summary>
     /// Moves Excel's selection to explorer targets and keeps a back/forward history of jumps
-    /// (shared by the explorer popup and the Ctrl+Alt+←/→ hotkeys). Main thread only.
+    /// (shared by the explorer popup and the Jump back / forward commands). Main thread only.
     /// </summary>
     internal static class Navigator
     {

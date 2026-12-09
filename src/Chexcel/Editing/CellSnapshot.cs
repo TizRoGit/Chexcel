@@ -119,7 +119,7 @@ namespace Chexcel.Editing
 
     /// <summary>
     /// Undo for Chexcel edits. Excel clears its own undo stack when a macro changes cells, so each edit
-    /// snapshots what it overwrites and registers Application.OnUndo, making Ctrl+Z (and Ctrl+Alt+Z) restore it.
+    /// snapshots what it overwrites and registers Application.OnUndo, making Ctrl+Z (and Undo Chexcel) restore it.
     /// </summary>
     internal static class UndoManager
     {

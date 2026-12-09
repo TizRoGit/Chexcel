@@ -43,6 +43,7 @@ namespace Chexcel.UI
         private readonly DispatcherTimer _navTimer;
         private ExplorerNode _root;
         private bool _suppressNav;
+        private bool _linesQueued;
 
         public ExplorerWindow()
         {
@@ -56,6 +57,7 @@ namespace Chexcel.UI
             Closed += (s, e) =>
             {
                 if (_instance == this) _instance = null;
+                ExplorerController.ResetIncludeIndirect();
                 Highlighter.Stop();
                 ExplorerController.SetReturnShortcut(false);
             };
@@ -64,7 +66,13 @@ namespace Chexcel.UI
             // Sheet highlighting follows what the tree shows (debounced while rows are inserted/removed).
             _highlightTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
             _highlightTimer.Tick += (s, e) => { _highlightTimer.Stop(); UpdateHighlights(); };
-            _rows.CollectionChanged += (s, e) => { _highlightTimer.Stop(); _highlightTimer.Start(); };
+            _rows.CollectionChanged += (s, e) =>
+            {
+                _highlightTimer.Stop(); _highlightTimer.Start();
+                if (_linesQueued) return;
+                _linesQueued = true;
+                Dispatcher.BeginInvoke(new Action(() => { _linesQueued = false; RowItem.UpdateLines(_rows); }), DispatcherPriority.Render);
+            };
 
             _navTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             _navTimer.Tick += (s, e) =>
@@ -93,7 +101,7 @@ namespace Chexcel.UI
                 Companion.Attach(w, excelHwnd);
                 _instance = w;
             }
-            if (newSession) w._rootHistory.Clear();
+            if (newSession) { w._rootHistory.Clear(); w.IndirectBox.IsChecked = false; }
             w.SetRoot(root);
             Companion.ShowAndActivate(w, w.FocusSelected);
         }
@@ -599,6 +607,18 @@ namespace Chexcel.UI
             {
                 if (previous.Root != null) _rootHistory.Push(previous);
                 SetRootAndFocus(root);
+            });
+        }
+
+        private void IndirectBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (_root?.Target == null) return;
+            bool on = IndirectBox.IsChecked == true;
+            IndirectBox.IsEnabled = false;
+            ExplorerController.RequestIncludeIndirect(on, _root.Target, _root.Mode, root =>
+            {
+                IndirectBox.IsEnabled = true;
+                if (root != null) SetRootAndFocus(root);
             });
         }
 

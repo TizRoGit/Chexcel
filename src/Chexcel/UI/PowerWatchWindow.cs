@@ -35,7 +35,7 @@ namespace Chexcel.UI
         private readonly TextBlock _count = new TextBlock { Foreground = ResultsWindow.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         private readonly TextBlock _empty = new TextBlock
         {
-            Text = "No cells watched.\nSelect cells and click Add selection (Ctrl+Alt+W).",
+            Text = "No cells watched.\nSelect cells and click Add selection" + Hotkeys.Hint(CommandIds.PowerWatchAdd) + ".",
             Foreground = ResultsWindow.Muted, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20), IsHitTestVisible = false,
         };
@@ -111,7 +111,7 @@ namespace Chexcel.UI
             var baseline = ResultsWindow.Button("Set baseline", primary: false);
             var explore = ResultsWindow.Button("Explore", primary: false);
             var clear = ResultsWindow.Button("Clear all", primary: false);
-            add.ToolTip = "Watch the selected cells (Ctrl+Alt+W).";
+            add.ToolTip = "Watch the selected cells" + Hotkeys.Hint(CommandIds.PowerWatchAdd) + ".";
             remove.ToolTip = "Stop watching the selected rows (Delete).";
             rename.ToolTip = "Change the label of the selected row (F2).";
             up.ToolTip = "Move the selected rows up (Alt+↑).";

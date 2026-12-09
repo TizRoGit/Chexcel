@@ -23,13 +23,20 @@ namespace Chexcel.Explorer
         private readonly Dictionary<string, Excel.Worksheet> _sheets = new Dictionary<string, Excel.Worksheet>(StringComparer.OrdinalIgnoreCase);
 
         public string RootBook { get; private set; }
+
+        /// <summary>
+        /// Include indirect: follow OFFSET / INDIRECT to the cells they point at now (precedents: a "⇒ result" row;
+        /// dependents: formulas reaching the cell only that way). Off by default, as the targets are only known by
+        /// evaluating the formulas and change when inputs do.
+        /// </summary>
+        public bool IncludeIndirect { get; set; }
         public string RootSheet { get; private set; }
 
         private readonly Dictionary<string, string> _labels = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>
-        /// What a cell is, from the model's layout: the nearest text to its left in the same row (units such as "£'000"
-        /// skipped), e.g. "Revenue". Cached per cell.
+        /// What a cell is, from the model's layout: the text in the sheet's label column on the same row (unit and
+        /// tag columns such as "£'000" or "Calc" skipped; see <see cref="SheetLabels"/>), e.g. "Revenue". Cached per cell.
         /// </summary>
         private string RowLabel(Excel.Range cell)
         {
@@ -39,15 +46,7 @@ namespace Chexcel.Explorer
                 int row = cell.Row, col = cell.Column;
                 string key = ((Excel.Workbook)ws.Parent).Name + "|" + ws.Name + "|" + row + "|" + col;
                 if (_labels.TryGetValue(key, out var hit)) return hit;
-                string label = "";
-                if (col > 1)
-                {
-                    int from = Math.Max(1, col - 40);
-                    var v = ws.Range[ws.Cells[row, from], ws.Cells[row, col - 1]].Value2;
-                    var values = v as object[,];
-                    if (values == null) { values = new object[2, 2]; values[1, 1] = v; }
-                    label = Audit.AuditTools.RowLabel(values, 1, values.GetLength(1) + 1);
-                }
+                string label = SheetLabels.RowLabel(ws, row, col);
                 _labels[key] = label;
                 return label;
             }
@@ -178,7 +177,7 @@ namespace Chexcel.Explorer
 
         private List<ExplorerNode> DependentChildren(NavTarget parent)
         {
-            var hits = Dependencies.IndexManager.Dependents(parent);
+            var hits = Dependencies.IndexManager.Dependents(parent, IncludeIndirect);
             A1Area.TryParse(parent.Address, out var parentArea);
 
             // Root sheet first, then other sheets; row-major within a sheet.
@@ -223,13 +222,14 @@ namespace Chexcel.Explorer
                 Element = target.Display(RootBook, RootSheet),
                 Info = hit.Via != null ? "via " + hit.Via : hit.IsDynamic ? "dynamic ref" : "",
                 Value = SafeFormat(cell),
+                Label = RowLabel(cell),
                 Location = target.Display(RootBook, RootSheet),
                 Target = target,
                 Ctx = ctx,
                 Owner = ctx,
                 SpanStart = s,
                 SpanEnd = e,
-                HasChildren = Dependencies.IndexManager.Index.HasDependents(hit.Book, hit.Sheet, A1Area.FromCell(hit.Row, hit.Col)),
+                HasChildren = Dependencies.IndexManager.Index.HasDependents(hit.Book, hit.Sheet, A1Area.FromCell(hit.Row, hit.Col), IncludeIndirect),
                 Extra = DependentsExpander(target),
             };
         }
@@ -248,6 +248,7 @@ namespace Chexcel.Explorer
                 Element = target.Display(RootBook, RootSheet),
                 Info = $"{run.Count} cells" + (first.Via != null ? ", via " + first.Via : ""),
                 Value = SafeArray(rng),
+                Label = RowLabel((Excel.Range)ws.Cells[first.Row, first.Col]),
                 Location = target.Display(RootBook, RootSheet),
                 Target = target,
                 Ctx = ctx,
@@ -456,11 +457,12 @@ namespace Chexcel.Explorer
                 // (INDEX, OFFSET, INDIRECT, XLOOKUP…), not for branching functions such as IF or CHOOSE.
                 bool branching = fn.Name == "IF" || fn.Name == "IFS" || fn.Name == "CHOOSE" || fn.Name == "IFERROR" ||
                                  fn.Name == "IFNA" || fn.Name == "SWITCH" || fn.Name == "MIN" || fn.Name == "MAX";
-                if (resultRange != null && !branching)
+                bool indirect = fn.Name == "OFFSET" || fn.Name == "INDIRECT";
+                if (resultRange != null && !branching && (!indirect || IncludeIndirect))
                     kids.Add(RangeNode(resultRange, "⇒ " + DisplayOf(resultRange), "result", ctx, null));
                 return kids;
             });
-            if (resultRange != null) node.HasChildren = true;
+            if (resultRange != null && (IncludeIndirect || (fn.Name != "OFFSET" && fn.Name != "INDIRECT"))) node.HasChildren = true;
             else if (node.Target == null)
             {
                 // Where the result comes from (e.g. IF → MIN → B5), shown in the Location column.
@@ -821,8 +823,32 @@ namespace Chexcel.Explorer
             string text = r.TextIn(ctx.Formula);
             if (r.Prefix != null && r.Prefix.Is3D)
             {
+                // Sheet1:Sheet20!B5: one child per sheet in the span, each opening like any other reference.
                 var n3 = Span(new ExplorerNode { Kind = NodeKind.Range, Element = text, Info = info, Location = text }, r, ctx);
                 ApplyValue(n3, Evaluate(r, ctx));
+                string book3 = r.Prefix.Workbook != null ? System.IO.Path.GetFileName(r.Prefix.Workbook) : ctx.Workbook;
+                var span = SheetsInSpan(book3, r.Prefix.Sheet, r.Prefix.SheetLast);
+                if (span.Count > 0)
+                {
+                    n3.HasChildren = true;
+                    if (string.IsNullOrEmpty(n3.Value) || n3.Value.StartsWith("#"))
+                    {
+                        // A 3-D reference has no single value: show the total of its numbers across the sheets.
+                        try
+                        {
+                            double total = 0;
+                            foreach (var ws3 in span) total += _app.WorksheetFunction.Sum(ws3.Range[r.Area.ToAddress()]);
+                            ApplyValue(n3, total);
+                            n3.Info = string.IsNullOrEmpty(n3.Info) ? $"total of {span.Count} sheets" : n3.Info;
+                        }
+                        catch { n3.Value = $"({span.Count} sheets)"; }
+                    }
+                    n3.Extra = (Func<ExplorerNode, List<ExplorerNode>>)(self => span.Select(ws =>
+                    {
+                        var rng = ws.Range[r.Area.ToAddress()];
+                        return RangeNode(rng, DisplayOf(rng), "", ctx, null);
+                    }).ToList());
+                }
                 return n3;
             }
 
@@ -1135,6 +1161,20 @@ namespace Chexcel.Explorer
             catch { ws = null; }
             _sheets[key] = ws;
             return ws;
+        }
+
+        /// <summary>The worksheets from <paramref name="first"/> to <paramref name="last"/> in tab order (either way round).</summary>
+        private List<Excel.Worksheet> SheetsInSpan(string book, string first, string last)
+        {
+            var all = new List<Excel.Worksheet>();
+            var wb = TryBook(book);
+            if (wb == null) return all;
+            try { foreach (Excel.Worksheet ws in wb.Worksheets) all.Add(ws); } catch { return new List<Excel.Worksheet>(); }
+            int a = all.FindIndex(w => string.Equals(w.Name, first, StringComparison.OrdinalIgnoreCase));
+            int b = all.FindIndex(w => string.Equals(w.Name, last, StringComparison.OrdinalIgnoreCase));
+            if (a < 0 || b < 0) return new List<Excel.Worksheet>();
+            if (a > b) { var t = a; a = b; b = t; }
+            return all.GetRange(a, Math.Min(b - a + 1, MaxRangeChildren));
         }
 
         private Excel.Workbook TryBook(string book)

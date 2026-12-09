@@ -340,7 +340,7 @@ namespace Chexcel.Dependencies
         }
 
         /// <summary>All formula cells whose formulas reference any cell of <paramref name="area"/> on the given sheet.</summary>
-        public List<DependentHit> Dependents(string book, string sheet, A1Area area, int limit = int.MaxValue)
+        public List<DependentHit> Dependents(string book, string sheet, A1Area area, int limit = int.MaxValue, bool includeDynamic = true)
         {
             EnsureTargets();
             var hits = new List<DependentHit>();
@@ -398,7 +398,7 @@ namespace Chexcel.Dependencies
             }
 
             // Run-time targets of OFFSET/INDIRECT/spill references.
-            if (_dynamicByTarget.TryGetValue(Keys.Sheet(book, sheet), out var dyn))
+            if (includeDynamic && _dynamicByTarget.TryGetValue(Keys.Sheet(book, sheet), out var dyn))
             {
                 foreach (var e in dyn)
                 {
@@ -411,7 +411,7 @@ namespace Chexcel.Dependencies
             return hits;
         }
 
-        public bool HasDependents(string book, string sheet, A1Area area) => Dependents(book, sheet, area, 1).Count > 0;
+        public bool HasDependents(string book, string sheet, A1Area area, bool includeDynamic = true) => Dependents(book, sheet, area, 1, includeDynamic).Count > 0;
 
         /// <summary>
         /// Every cell within <paramref name="bounds"/> on a sheet that some formula or defined name refers to,

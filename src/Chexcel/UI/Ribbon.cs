@@ -256,7 +256,7 @@ namespace Chexcel.UI
             x.Append("<menuSeparator id='sepSym1'/>");
             x.Append("<checkBox id='chkSymFormat' label='Currency on numbers: apply as a number format' getPressed='GetPressed' onAction='OnCheck' " +
                      "screentip='Currency as number format' supertip='Numbers keep their values; the symbol goes in the format.'/>");
-            Button(x, "btnSymbolAgain", "Insert last symbol again (Ctrl+Alt+Y)", CommandIds.Symbols, "symbols", false, null, menu: true);
+            Button(x, "btnSymbolAgain", "Insert last symbol again", CommandIds.Symbols, "symbols", false, null, menu: true);
             x.Append("</menu>");
         }
 

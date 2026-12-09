@@ -129,7 +129,7 @@ namespace Chexcel.Editing
         // ===================== prune =====================
 
         /// <summary>
-        /// Ctrl+Alt+P: in every selected formula, keeps only the IF / IFS / IFERROR / CHOOSE branches Excel is using
+        /// Prune: in every selected formula, keeps only the IF / IFS / IFERROR / CHOOSE branches Excel is using
         /// with today's inputs. Undoable.
         /// </summary>
         public static void PruneSelection()
@@ -198,7 +198,7 @@ namespace Chexcel.Editing
 
         // ===================== simplify =====================
 
-        /// <summary>Ctrl+Alt+F: opens the Simplify window for the active cell (it follows the selection).</summary>
+        /// <summary>Simplify: opens the Simplify window for the active cell (it follows the selection).</summary>
         public static void OpenSimplify()
         {
             var owner = new IntPtr(App.Hwnd);

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ExcelDna.Integration;
 using Microsoft.Office.Interop.Excel;
 using Chexcel.Infrastructure;
@@ -315,8 +316,9 @@ namespace Chexcel
             lines.AppendLine("Developed by Charlie Wood");
             lines.AppendLine("Free and open source under the MIT Licence.");
             lines.AppendLine();
-            lines.AppendLine("Hotkeys:");
-            foreach (var kv in Infrastructure.Settings.Current.Hotkeys)
+            var bound = Infrastructure.Settings.Current.Hotkeys.Where(kv => !string.IsNullOrEmpty(kv.Value)).ToList();
+            lines.AppendLine(bound.Count == 0 ? "Keyboard shortcuts: none set (Chexcel > Settings)." : "Keyboard shortcuts:");
+            foreach (var kv in bound)
                 lines.AppendLine($"  {Hotkeys.Describe(kv.Value),-18} {kv.Key.Replace("Chexcel_", "")}");
             lines.AppendLine();
             lines.AppendLine($"Settings: {Infrastructure.Settings.FilePath}");

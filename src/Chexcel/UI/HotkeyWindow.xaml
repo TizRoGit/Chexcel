@@ -59,14 +59,19 @@
         <Border DockPanel.Dock="Top" Background="{StaticResource TealDark}" Padding="12,8">
             <StackPanel>
                 <TextBlock Text="Chexcel settings" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Text="Click a shortcut and press new keys (with Ctrl or Alt). Delete clears it."
+                <TextBlock Text="No shortcuts are set by default. Click a shortcut box and press keys (with Ctrl or Alt). Delete clears it."
                            Foreground="#CFE8E6" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
 
         <Border DockPanel.Dock="Bottom" Background="{StaticResource TealPale}" BorderBrush="{StaticResource TealLine}" BorderThickness="0,1,0,0" Padding="12,8">
             <DockPanel>
-                <Button DockPanel.Dock="Left" Content="Reset to defaults" Style="{StaticResource QuietButton}" Margin="0" Click="Reset_Click"/>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button Content="Suggested keys" Style="{StaticResource QuietButton}" Margin="0" Click="Suggested_Click"
+                            ToolTip="Fill in a ready-made set of Ctrl+Alt shortcuts."/>
+                    <Button Content="Clear all" Style="{StaticResource QuietButton}" Click="Reset_Click"
+                            ToolTip="No shortcuts (the default)."/>
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="Cancel" Style="{StaticResource QuietButton}" Click="Cancel_Click" IsCancel="True"/>
                     <Button Content="Save" Style="{StaticResource TealButton}" Click="Save_Click"/>

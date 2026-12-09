@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2
+
+- **No keyboard shortcuts by default.** Set your own in Chexcel → Settings, or click **Suggested keys** for the previous Ctrl+Alt set. On upgrade, shortcuts still on their old defaults are cleared; ones you changed are kept.
+- **Smarter row labels** in the explorer, PowerWatch, PowerFind and Pathfinder: each sheet's columns are profiled to tell the label column from unit, currency and numbering columns, so labels like "Revenue" are picked over "£000" or "%".
+- **3-D references** such as `SUM(Sheet1:Sheet20!B5)` open into one row per sheet in the explorer, and show their total.
+- **Include indirect** tickbox in the explorer: follows OFFSET and INDIRECT to the cells they point at now, for precedents and dependents. Off by default and each time the explorer opens.
+- The explorer tree has dotted connector lines in place of the row and column gridlines.
+- Dependents in the explorer show their row label.
+
 ## 1.0.1
 
 - **Add-in files without the installer**: `Chexcel64.xll` and `Chexcel32.xll` are attached to each release for a manual install through File → Options → Add-ins, so there's no installer for Windows SmartScreen to warn about. See the README for the steps.

@@ -18,6 +18,9 @@ namespace Chexcel.Explorer
         private static NavTarget _origin;
         private static bool _prewarmQueued;
 
+        /// <summary>The explorer's Include indirect tickbox. Off whenever a new explorer window opens.</summary>
+        public static bool IncludeIndirect { get; private set; }
+
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
 
         // ---------------- Excel thread ----------------
@@ -28,6 +31,7 @@ namespace Chexcel.Explorer
             var cell = App.ActiveCell;
             if (cell == null) return;
             _origin = Navigator.Current();
+            IncludeIndirect = false;
             _engine = new ExplorerEngine();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var root = Build(cell, mode);
@@ -150,10 +154,37 @@ namespace Chexcel.Explorer
                 var wb = App.Workbooks[t.Workbook];
                 var ws = (Excel.Worksheet)wb.Worksheets[t.Sheet];
                 var cell = (Excel.Range)ws.Range[t.Address].Cells[1, 1];
-                if (_engine == null) _engine = new ExplorerEngine();
+                if (_engine == null) _engine = new ExplorerEngine { IncludeIndirect = IncludeIndirect };
                 var root = Build(cell, mode);
                 UiThread.Post(() => done(root));
             });
+
+        /// <summary>Include indirect ticked or cleared: rebuild the current root with or without OFFSET / INDIRECT targets.</summary>
+        public static void RequestIncludeIndirect(bool on, NavTarget root, ExplorerMode mode, Action<ExplorerNode> done) =>
+            ExcelAsyncUtil.QueueAsMacro(() =>
+            {
+                ExplorerNode node = null;
+                try
+                {
+                    IncludeIndirect = on;
+                    if (on)
+                    {
+                        try { App.StatusBar = "Chexcel: finding OFFSET / INDIRECT targets…"; } catch { }
+                        IndexManager.RefreshDynamic();
+                    }
+                    _engine = new ExplorerEngine { IncludeIndirect = on };
+                    var wb = App.Workbooks[root.Workbook];
+                    var ws = (Excel.Worksheet)wb.Worksheets[root.Sheet];
+                    var cell = (Excel.Range)ws.Range[root.Address].Cells[1, 1];
+                    node = Build(cell, mode);
+                }
+                catch (Exception ex) { Log.Error("Include indirect", ex); }
+                finally { try { App.StatusBar = false; } catch { } }
+                UiThread.Post(() => done(node)); // null: the window keeps its tree and re-enables the box
+            });
+
+        /// <summary>Window closed: the tickbox goes back to off.</summary>
+        public static void ResetIncludeIndirect() => IncludeIndirect = false;
 
         /// <summary>Ctrl+L: explore whatever cell is active in Excel now.</summary>
         public static void RequestExploreActiveCell(ExplorerMode mode, Action<ExplorerNode> done) =>
@@ -162,7 +193,7 @@ namespace Chexcel.Explorer
                 var cell = App.ActiveCell;
                 if (cell == null) return;
                 _origin = Navigator.Current();
-                if (_engine == null) _engine = new ExplorerEngine();
+                if (_engine == null) _engine = new ExplorerEngine { IncludeIndirect = IncludeIndirect };
                 var root = Build(cell, mode);
                 UiThread.Post(() => done(root));
             });

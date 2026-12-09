@@ -61,6 +61,42 @@ namespace Chexcel.UI
             set { _isExpanded = value; Changed(nameof(Glyph)); }
         }
 
+        private long _lineMask;
+        private bool _open;
+
+        /// <summary>Tree connectors: bit k set when the ancestor at depth k (or this row, k = Depth) has a later sibling.</summary>
+        public long LineMask
+        {
+            get => _lineMask;
+            set { if (_lineMask == value) return; _lineMask = value; Changed(nameof(LineMask)); }
+        }
+
+        /// <summary>Children are showing below this row (draws the stub from the triangle down).</summary>
+        public bool LinesOpen
+        {
+            get => _open;
+            set { if (_open == value) return; _open = value; Changed(nameof(LinesOpen)); }
+        }
+
+        public bool IsLeaf => !Node.HasChildren;
+
+        /// <summary>Works out every row's connectors from the flattened list (one pass from the bottom).</summary>
+        public static void UpdateLines(System.Collections.Generic.IList<RowItem> rows)
+        {
+            var later = new bool[64];
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                var r = rows[i];
+                int d = System.Math.Min(r.Depth, 63);
+                long mask = 0;
+                for (int k = 1; k <= d; k++) if (later[k]) mask |= 1L << k;
+                r.LineMask = mask;
+                r.LinesOpen = i + 1 < rows.Count && rows[i + 1].Depth > r.Depth;
+                later[d] = true;
+                for (int k = d + 1; k < 64; k++) later[k] = false;
+            }
+        }
+
         public bool IsLoading
         {
             get => _isLoading;
@@ -68,8 +104,6 @@ namespace Chexcel.UI
         }
 
         public Thickness Indent => new Thickness(Depth * 14, 0, 0, 0);
-        /// <summary>Width of the indent area, where the tree guide lines are drawn.</summary>
-        public double IndentWidth => Depth * 14;
         public string Glyph => !Node.HasChildren ? "" : IsLoading ? "…" : IsExpanded ? "▾" : "▸";
         public string Element => Node.Element;
         public string Info => Node.Info;

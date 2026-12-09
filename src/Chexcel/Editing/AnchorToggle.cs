@@ -7,7 +7,7 @@ using Excel = Microsoft.Office.Interop.Excel;
 namespace Chexcel.Editing
 {
     /// <summary>
-    /// Ctrl+Alt+4: cycles $ anchoring (A1 → $A$1 → A$1 → $A1 → A1) for every reference in every formula of
+    /// Toggle $ anchoring: cycles $ anchoring (A1 → $A$1 → A$1 → $A1 → A1) for every reference in every formula of
     /// the selection, like F4 but across many cells. The next state follows the first reference found.
     /// Excel thread only.
     /// </summary>
@@ -70,7 +70,7 @@ namespace Chexcel.Editing
             finally { App.ScreenUpdating = screen; }
 
             string label = next == Anchor.Absolute ? "$A$1" : next == Anchor.AbsoluteRow ? "A$1" : next == Anchor.AbsoluteColumn ? "$A1" : "A1";
-            App.StatusBar = $"Chexcel: anchoring set to {label} in {changed:N0} formulas (Ctrl+Alt+4 again to cycle).";
+            App.StatusBar = $"Chexcel: anchoring set to {label} in {changed:N0} formulas (again to cycle).";
             UndoManager.RegisterExcelUndo();
         }
     }

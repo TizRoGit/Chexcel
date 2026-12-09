@@ -175,13 +175,16 @@ namespace Chexcel.Editing
                     if (where == null) continue;
                     int r = row0 + i - 1, c = col0 + j - 1;
                     var cell = (Excel.Range)ws.Cells[r, c];
+                    int leftStart = Math.Max(1, col0 - Formats.LabelProfile.MaxLookLeft);
                     if (labels == null && col0 > 1)
-                        try { labels = CellSnapshot.As2D(ws.Range[ws.Cells[row0, Math.Max(1, col0 - 30)], ws.Cells[row0 + rows - 1, col0 - 1]].Value2); } catch { }
+                        try { labels = CellSnapshot.As2D(ws.Range[ws.Cells[row0, leftStart], ws.Cells[row0 + rows - 1, col0 - 1]].Value2); } catch { }
                     string address = cell.Address[false, false];
                     hits.Add(new FindHit
                     {
                         Where = where, Book = wb.Name, Sheet = ws.Name, Address = address,
-                        Label = Label(values, labels, i, j),
+                        Label = Explorer.SheetLabels.RowLabel(ws, c, col =>
+                            col >= col0 && col < col0 + cols ? values[i, col - col0 + 1]
+                            : labels != null && col >= leftStart && col < col0 ? labels[i, col - leftStart + 1] : null),
                         Value = ValueFormatter.Format(v, ValueFormatter.NumberFormatOf(cell)),
                         Formula = isFormula ? f : "",
                         Target = new NavTarget { Workbook = wb.Name, Sheet = ws.Name, Address = address },
@@ -192,13 +195,6 @@ namespace Chexcel.Editing
             return true;
         }
 
-        /// <summary>Row label: nearest text to the left within the block, else in the columns left of it.</summary>
-        private static string Label(object[,] values, object[,] left, int i, int j)
-        {
-            string s = j > 1 ? Audit.AuditTools.RowLabel(values, i, j) : "";
-            if (s.Length == 0 && left != null) s = Audit.AuditTools.RowLabel(left, i, left.GetLength(1) + 1);
-            return s;
-        }
 
         private static string Text(object v)
         {
