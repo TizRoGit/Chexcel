@@ -108,7 +108,7 @@ namespace Chexcel.Infrastructure
         /// <summary>Commands that no longer exist: their saved hotkeys are dropped on load.</summary>
         private static readonly string[] RetiredCommands = { "Chexcel_CopyDuplicate" };
 
-        /// <summary>Commands renamed in 1.0.4 (old name, new name): saved hotkeys move to the new name on load.</summary>
+        /// <summary>Commands renamed in 1.1.0 (old name, new name): saved hotkeys move to the new name on load.</summary>
         private static readonly (string Old, string New)[] RenamedCommands =
         {
             ("Chexcel_PowerWatch", CommandIds.SuperWatch),

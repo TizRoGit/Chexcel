@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - **PowerWatch is now SuperWatch, and PowerFind is now SuperFind.** Watched cells, find options and any shortcuts you set for them carry over.
 
