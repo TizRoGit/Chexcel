@@ -953,6 +953,7 @@ namespace Chexcel.Explorer
 
                 for (int r = 1; r <= rows; r++)
                 {
+                    string rowLabel = null; // one lookup per row: every cell on it shares the row's label
                     for (int c = 1; c <= cols; c++)
                     {
                         if (kids.Count >= MaxRangeChildren)
@@ -982,6 +983,7 @@ namespace Chexcel.Explorer
                             Element = target.Display(RootBook, RootSheet),
                             Info = "",
                             Value = ValueFormatter.Format(v, fmt),
+                            Label = rowLabel ?? (rowLabel = RowLabel(cell)),
                             Location = target.Display(RootBook, RootSheet),
                             Target = target,
                             HasChildren = isFormula,

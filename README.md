@@ -4,6 +4,26 @@ A free, open-source model-auditing and productivity add-in for Microsoft Excel o
 
 Excel 2016 or later / Microsoft 365, 32- or 64-bit. Installs per user: **no administrator rights needed**.
 
+![The Chexcel ribbon tab](docs/images/ribbon.png)
+
+## Screenshots
+
+**Formula explorer**: the formula as a tree, with each referenced cell's value and row label. The cells being explored are highlighted on the sheet.
+
+![Formula explorer showing the precedents of a cash flow cell](docs/images/explorer.png)
+
+**Formula Map**: every cell coloured by what it holds (input, calculation, link from another sheet, formula with a hard-coded number), with a count of each.
+
+![Formula Map with its legend](docs/images/formula-map.png)
+
+**PowerWatch**: key cells with their row labels, live values and the change since a baseline, here after a price input was changed.
+
+![PowerWatch showing five watched cells and their changes](docs/images/powerwatch.png)
+
+**PowerFind**: every match at once with its row label, across the whole workbook.
+
+![PowerFind listing every formula that uses the Inputs sheet](docs/images/powerfind.png)
+
 ## Features
 
 | Group | What it does |

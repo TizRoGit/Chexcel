@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Cells listed inside an expanded range in the explorer (e.g. the cells of `SUM(J9:J11)`) show their row label.
+- README screenshots.
+
 ## 1.0.2
 
 - **No keyboard shortcuts by default.** Set your own in Chexcel → Settings, or click **Suggested keys** for the previous Ctrl+Alt set. On upgrade, shortcuts still on their old defaults are cleared; ones you changed are kept.
