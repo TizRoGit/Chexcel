@@ -8,15 +8,15 @@ namespace Chexcel.Editing
 {
     /// <summary>
     /// Focus view: more room for the grid. Collapses the ribbon to its tabs (the Quick Access Toolbar stays), hides the
-    /// formula bar, status bar and row / column headings and
-    /// maximises Excel; the same command puts everything back as it was. Excel thread.
+    /// formula bar, status bar and row / column headings, turns on editing directly in cells (so formulas can still be
+    /// edited without the formula bar) and maximises Excel; the same command puts everything back as it was. Excel thread.
     /// </summary>
     internal static class FocusView
     {
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
 
         private static bool _on;
-        private static bool _formulaBar, _statusBar, _collapsedRibbon;
+        private static bool _formulaBar, _statusBar, _collapsedRibbon, _editInCell;
         private static Excel.XlWindowState _appState;
         // Headings are kept per window and sheet ("Book|window number|Sheet") → shown before focus view.
         private static readonly Dictionary<string, bool> Headings = new Dictionary<string, bool>();
@@ -33,17 +33,19 @@ namespace Chexcel.Editing
             _formulaBar = App.DisplayFormulaBar;
             _statusBar = App.DisplayStatusBar;
             _appState = App.WindowState;
+            _editInCell = App.EditDirectlyInCell;
             // Saved, so a crash or quit in focus view can't leave Excel without its formula bar next time.
             // The ribbon is collapsed to its tabs, not hidden, so the Quick Access Toolbar stays (a Focus View button there
             // toggles it back). Only a ribbon Chexcel collapsed is expanded again afterwards.
             _collapsedRibbon = !RibbonCollapsed();
-            Settings.Current.FocusRestore = $"{(_formulaBar ? 1 : 0)}{(_statusBar ? 1 : 0)}{(_collapsedRibbon ? 1 : 0)}";
+            Settings.Current.FocusRestore = $"{(_formulaBar ? 1 : 0)}{(_statusBar ? 1 : 0)}{(_collapsedRibbon ? 1 : 0)}{(_editInCell ? 1 : 0)}";
             Settings.Save();
             _on = true;
             Headings.Clear();
             HideHeadings();
             App.DisplayFormulaBar = false;
             App.DisplayStatusBar = false;
+            try { App.EditDirectlyInCell = true; } catch { }
             if (_collapsedRibbon) ToggleRibbon();
             try { App.WindowState = Excel.XlWindowState.xlMaximized; } catch { }
             _sheetActivate = sh => { if (_on) HideHeadings(); };
@@ -69,6 +71,7 @@ namespace Chexcel.Editing
             _collapsedRibbon = false;
             App.DisplayFormulaBar = _formulaBar;
             App.DisplayStatusBar = _statusBar;
+            try { App.EditDirectlyInCell = _editInCell; } catch { }
             // Put headings back sheet by sheet: DisplayHeadings applies to a window's active sheet, so each sheet
             // that had them is visited briefly with screen updating off, then the original sheet comes back.
             var active = App.ActiveWindow;
@@ -136,7 +139,7 @@ namespace Chexcel.Editing
             UI.UiThread.Post(() => UI.Toast.Show(owner, text));
         }
 
-        /// <summary>At start-up: if Excel closed while in focus view, bring back the formula and status bars and the ribbon.</summary>
+        /// <summary>At start-up: if Excel closed while in focus view, bring back the formula and status bars, the ribbon and the edit-in-cell setting.</summary>
         public static void RecoverAfterRestart()
         {
             var saved = Settings.Current.FocusRestore;
@@ -146,6 +149,7 @@ namespace Chexcel.Editing
                 App.DisplayFormulaBar = saved[0] == '1';
                 App.DisplayStatusBar = saved[1] == '1';
                 if (saved.Length > 2 && saved[2] == '1' && RibbonCollapsed()) ToggleRibbon();
+                if (saved.Length > 3) App.EditDirectlyInCell = saved[3] == '1';
             }
             catch { }
             Settings.Current.FocusRestore = null;

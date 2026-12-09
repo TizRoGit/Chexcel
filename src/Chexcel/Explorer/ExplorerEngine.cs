@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using ExcelDna.Integration;
 using Chexcel.Formula;
@@ -18,6 +19,13 @@ namespace Chexcel.Explorer
         public const int MaxRangeChildren = 1000;
         private const int MaxEvalLength = 255;
         private static readonly Regex ContextFunctions = new Regex(@"\b(ROW|COLUMN)\s*\(\s*\)|\[@|\bCELL\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex RandomFunctions = new Regex(@"\b(RAND|RANDBETWEEN|RANDARRAY)\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Evaluation result for a part that uses RAND / RANDBETWEEN / RANDARRAY: evaluating it again would give a new
+        /// random number, not the one the cell used, so no value is shown.
+        /// </summary>
+        private static readonly object RandomPart = new object();
 
         private readonly Excel.Application _app = (Excel.Application)ExcelDnaUtil.Application;
         private readonly Dictionary<string, Excel.Worksheet> _sheets = new Dictionary<string, Excel.Worksheet>(StringComparer.OrdinalIgnoreCase);
@@ -351,6 +359,13 @@ namespace Chexcel.Explorer
 
         private ExplorerNode Expr(Node ast, CellContext ctx, string info)
         {
+            // @Range (implicit intersection): the one cell the formula uses, not the whole range.
+            if (ast is UnaryNode at && at.Op == "@")
+            {
+                var implicitNode = ImplicitExpr(at, ctx, info);
+                if (implicitNode != null) return implicitNode;
+            }
+
             // Transparent wrappers.
             while (true)
             {
@@ -407,6 +422,43 @@ namespace Chexcel.Explorer
             }
         }
 
+        /// <summary>
+        /// @Data!A:A in row 5 uses Data!A5: the cell of the range in the formula's own row (or column). Null when the
+        /// operand isn't a multi-cell range, so the @ is just passed over.
+        /// </summary>
+        private ExplorerNode ImplicitExpr(UnaryNode at, CellContext ctx, string info)
+        {
+            if (!(Evaluate(at.Operand, ctx) is Excel.Range rng) || (long)rng.Rows.Count * rng.Columns.Count <= 1) return null;
+            string text = at.TextIn(ctx.Formula);
+            var cell = Intersect(rng, GetSheet(ctx.Workbook, ctx.Sheet), ctx);
+            if (cell == null)
+                return Span(new ExplorerNode { Kind = NodeKind.Error, Element = text, Info = info, Value = "#VALUE!" }, at, ctx);
+            return RangeNode(cell, text, info, ctx, at);
+        }
+
+        /// <summary>
+        /// The cell implicit intersection picks from a multi-cell range for the formula in ctx: the range's cell in the
+        /// formula's row (one-column range), column (one-row range) or both. Null when there is none (#VALUE!).
+        /// </summary>
+        private static Excel.Range Intersect(Excel.Range rng, Excel.Worksheet homeSheet, CellContext ctx)
+        {
+            var home = homeSheet?.Range[ctx.Address] as Excel.Range;
+            if (home == null) return null;
+            int row = home.Row, col = home.Column;
+            int r0 = rng.Row, c0 = rng.Column, r1 = r0 + rng.Rows.Count - 1, c1 = c0 + rng.Columns.Count - 1;
+            int r = rng.Rows.Count == 1 ? r0 : row, c = rng.Columns.Count == 1 ? c0 : col;
+            if (r < r0 || r > r1 || c < c0 || c > c1) return null;
+            return (Excel.Range)((Excel.Worksheet)rng.Worksheet).Cells[r, c];
+        }
+
+        private static string External(Excel.Range r, Excel.Worksheet from)
+        {
+            var tws = (Excel.Worksheet)r.Worksheet;
+            string book = ((Excel.Workbook)tws.Parent).Name;
+            string sheet = book == ((Excel.Workbook)from.Parent).Name ? tws.Name : "[" + book + "]" + tws.Name;
+            return "'" + sheet.Replace("'", "''") + "'!" + r.Address[true, true];
+        }
+
         private static ExplorerNode Span(ExplorerNode n, Node ast, CellContext ctx)
         {
             n.Owner = ctx;
@@ -420,7 +472,8 @@ namespace Chexcel.Explorer
         private ExplorerNode FunctionExpr(FunctionNode fn, CellContext ctx, string info)
         {
             var node = Span(new ExplorerNode { Kind = NodeKind.Function, Element = fn.Name, Info = info, HasChildren = fn.Args.Count > 0 }, fn, ctx);
-            var result = Evaluate(fn, ctx);
+            // A LAMBDA on its own is a function, not a value (it is called by what follows it, e.g. LAMBDA(x,x*2)(3)).
+            var result = fn.Name == "LAMBDA" ? "(function)" : Evaluate(fn, ctx);
             Excel.Range resultRange = result as Excel.Range;
             ApplyValue(node, result);
 
@@ -696,7 +749,7 @@ namespace Chexcel.Explorer
                             bool unused = chosen >= 0 && i > chosen + 1;
                             bool isValue = i % 2 == 1;
                             kids[i].Inactive = unused || (isValue && i != chosen + 1);
-                            kids[i].ActiveBranch = i == chosen + 1;
+                            kids[i].ActiveBranch = chosen >= 0 && i == chosen + 1; // no TRUE test: #N/A, nothing in use
                         }
                         break;
                     }
@@ -1112,17 +1165,99 @@ namespace Chexcel.Explorer
             string text = ast.TextIn(ctx.Formula);
             if (text.Length == 0 || text.Length > MaxEvalLength) return null;
             if (ContextFunctions.IsMatch(text) || !EvalGuard.Allowed(text)) return null;
-            if (ctx.Locals != null && ctx.Locals.Count > 0 &&
-                ast.Descendants().OfType<NameNode>().Any(n => ctx.Locals.ContainsKey(Strip(n.Name))))
-                return null;
+            if (RandomFunctions.IsMatch(text)) return RandomPart;
             var ws = GetSheet(ctx.Workbook, ctx.Sheet);
             if (ws == null) return null;
-            try { return ws.Evaluate(text); }
+            try
+            {
+                // Worksheet.Evaluate can't do INDIRECT, and works out @ (implicit intersection) for row 1 rather than the
+                // formula's own row: put in the cells they give in this formula's cell.
+                if (IndirectRewrite.Uses(ast) || IndirectRewrite.UsesImplicit(ast))
+                    text = IndirectRewrite.Substitute(ast, ctx.Formula, (n, go) =>
+                    {
+                        if (n is FunctionNode f && f.Name == "INDIRECT")
+                            return ResolveIndirect(ws, ctx, f.Args.Count > 0 ? go(f.Args[0]) : "",
+                                                   f.Args.Count > 1 && !(f.Args[1] is MissingNode) ? go(f.Args[1]) : null);
+                        if (n is UnaryNode u && u.Op == "@")
+                        {
+                            string inner = go(u.Operand);
+                            object v;
+                            try { v = EvalGuard.Allowed(inner) ? ws.Evaluate(inner) : null; } catch { v = null; }
+                            if (!(v is Excel.Range rr)) return null;
+                            if ((long)rr.Rows.Count * rr.Columns.Count == 1) return inner;
+                            var hit = Intersect(rr, ws, ctx);
+                            return hit == null ? "#VALUE!" : External(hit, ws);
+                        }
+                        return null;
+                    });
+                // LET variables: evaluate the part inside a LET that defines them, as the formula does.
+                if (ctx.Locals != null && ctx.Locals.Count > 0 &&
+                    ast.Descendants().OfType<NameNode>().Any(n => ctx.Locals.ContainsKey(Strip(n.Name))))
+                {
+                    text = WithLocals(text, ctx);
+                    if (text == null) return null;
+                }
+                if (text.Length > MaxEvalLength || !EvalGuard.Allowed(text)) return null;
+                return ws.Evaluate(text);
+            }
             catch { return null; }
         }
 
+        /// <summary>
+        /// The text wrapped in LET(name, definition, …, text) with the variables in scope, so a part such as x+1 inside
+        /// LET(x, A1*2, x+1) can be evaluated by itself. Null inside a LAMBDA (its parameters have no value).
+        /// </summary>
+        internal static string WithLocals(string text, CellContext ctx)
+        {
+            var sb = new StringBuilder("LET(");
+            foreach (var kv in ctx.Locals)
+            {
+                if (kv.Value == null) return null;
+                sb.Append(kv.Key).Append(',').Append(kv.Value.TextIn(ctx.Formula)).Append(',');
+            }
+            return sb.Append(text).Append(')').ToString();
+        }
+
+        /// <summary>
+        /// What INDIRECT(refText, a1) points to now, as an absolute external reference ('Sheet'!$A$3), or #REF!.
+        /// The text INDIRECT receives is only used if it is a plain reference or name (see IndirectRewrite).
+        /// </summary>
+        internal static string ResolveIndirect(Excel.Worksheet ws, CellContext ctx, string refText, string a1Text)
+        {
+            try
+            {
+                if (!EvalGuard.Allowed(refText)) return "#REF!";
+                object v = ws.Evaluate(refText);
+                if (v is Excel.Range vr) v = (long)vr.Rows.Count * vr.Columns.Count == 1 ? vr.Value2 : null;
+                if (!(v is string target) || target.Trim().Length == 0) return "#REF!";
+                target = target.Trim();
+                bool a1 = true;
+                if (a1Text != null)
+                {
+                    object av = ws.Evaluate(a1Text);
+                    if (av is bool b) a1 = b; else if (av is double d) a1 = d != 0;
+                }
+                if (!a1)
+                {
+                    // R1C1 text: relative parts count from the formula's own cell.
+                    var app = (Excel.Application)ws.Application;
+                    var home = ctx != null ? ws.Range[ctx.Address] : ws.Range["A1"];
+                    if (!(app.ConvertFormula("=" + target, Excel.XlReferenceStyle.xlR1C1, Excel.XlReferenceStyle.xlA1, Excel.XlReferenceType.xlAbsolute, home) is string conv)) return "#REF!";
+                    target = conv.TrimStart('=');
+                }
+                if (!IndirectRewrite.IsReferenceText(target) || !EvalGuard.Allowed(target)) return "#REF!";
+                if (!(ws.Evaluate(target) is Excel.Range r)) return "#REF!";
+                return External(r, ws);
+            }
+            catch { return "#REF!"; }
+        }
+
+        /// <summary>For the developer check (Diagnostics.ExplorerCheck): the raw value a part is shown with.</summary>
+        internal object EvaluateForCheck(Node ast, CellContext ctx) => Evaluate(ast, ctx);
+
         private void ApplyValue(ExplorerNode node, object result)
         {
+            if (result == RandomPart) { node.Value = "(random)"; return; }
             if (result is Excel.Range r)
             {
                 var t = TargetOf(r);

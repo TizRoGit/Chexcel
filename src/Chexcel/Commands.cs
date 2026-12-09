@@ -89,6 +89,10 @@ namespace Chexcel
         /// Developer aid: reads Office icon names (imageMso), one per line, from chexcel-imagemso.txt next to the .xll and
         /// draws them into chexcel-imagemso.png there. Names Office doesn't know go to chexcel-imagemso-missing.txt.
         /// </summary>
+        /// <summary>Developer check of the explorer's values on an "ExplorerCheck…" workbook. Results in explorer-check.txt.</summary>
+        [ExcelCommand(Name = "Chexcel_ExplorerCheck")]
+        public static void ExplorerCheck() => Safe(Diagnostics.ExplorerCheck.Run);
+
         [ExcelCommand(Name = "Chexcel_ImageMsoSheet")]
         public static void ImageMsoSheet() => Safe(() =>
         {

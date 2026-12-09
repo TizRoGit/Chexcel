@@ -219,7 +219,17 @@ namespace Chexcel.Dependencies
                         object result;
                         string text = node.TextIn(formula);
                         if (!EvalGuard.Allowed(text)) continue; // DDE, file paths, network functions: see EvalGuard
-                        try { result = ws.Evaluate(text); } catch { continue; }
+                        try
+                        {
+                            // Worksheet.Evaluate can't do INDIRECT: put in the reference it points to now.
+                            if (IndirectRewrite.Uses(node))
+                            {
+                                var home = new CellContext { Workbook = book, Sheet = sheet, Address = cell.Address[false, false] };
+                                text = IndirectRewrite.Rewrite(node, formula, (refText, a1) => ExplorerEngine.ResolveIndirect(ws, home, refText, a1));
+                            }
+                            result = ws.Evaluate(text);
+                        }
+                        catch { continue; }
                         if (!(result is Excel.Range target)) continue;
                         foreach (Excel.Range area in target.Areas)
                         {

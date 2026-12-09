@@ -4,6 +4,15 @@
 
 - Cells listed inside an expanded range in the explorer (e.g. the cells of `SUM(J9:J11)`) show their row label.
 - README screenshots.
+- **Focus view turns on editing directly in cells** (since the formula bar is hidden), and puts your own setting back when you leave it, or when Excel next starts if it closed while in focus view.
+- Explorer values checked part by part against Excel for 120+ awkward formulas (nested logic, volatile functions, LET / LAMBDA, lookups, 3-D, odd sheet names, spills). Fixes from that:
+  - Parts using **INDIRECT** show their value (they showed #REF!), and Include indirect follows INDIRECT given R1C1 text, names or text built from other INDIRECTs. The dependency index resolves INDIRECT the same way.
+  - **Implicit intersection** (`@Data!A:A`) shows the one cell the formula uses, with its value, not the whole column.
+  - Parts using **LET** variables show their values, including nested LETs and shadowed names.
+  - Parts using **RAND / RANDBETWEEN / RANDARRAY** show "(random)" instead of a fresh random number that didn't match the cell.
+  - A LAMBDA on its own shows "(function)" instead of #VALUE!.
+  - **IFS** with no test TRUE no longer marks its first value as the branch in use.
+- Copy Sum says so when the selection holds an error value, instead of failing.
 
 ## 1.0.2
 

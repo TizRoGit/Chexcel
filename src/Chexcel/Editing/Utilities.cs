@@ -19,7 +19,14 @@ namespace Chexcel.Editing
         public static void CopySum()
         {
             if (!(App.Selection is Excel.Range sel)) return;
-            double sum = App.WorksheetFunction.Sum(sel);
+            double sum;
+            try { sum = App.WorksheetFunction.Sum(sel); }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // SUM gives an error when a selected cell holds one (#N/A, #DIV/0!…): say so rather than fail.
+                App.StatusBar = "Chexcel: no sum copied – the selection contains an error value.";
+                return;
+            }
             string text = sum.ToString("R", CultureInfo.CurrentCulture);
             System.Windows.Forms.Clipboard.SetText(text);
             App.StatusBar = $"Chexcel: copied sum {sum.ToString("#,##0.########", CultureInfo.CurrentCulture)} to the clipboard.";
