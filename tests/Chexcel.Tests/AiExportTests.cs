@@ -258,7 +258,18 @@ namespace Chexcel.Tests
         {
             var cells = Merge(Row(1, "A", 3, c => 5.0), Row(2, "A", 3, c => $"={c}1*0.25"));
             var text = Export(Sheet("T", cells), new AiExportOptions { Flags = false });
-            Assert.DoesNotContain("## Flags", text);
+            Assert.DoesNotContain("## Notes", text);
+            Assert.DoesNotContain("Notes section", text);
+        }
+
+        [Fact]
+        public void The_file_is_neutral_about_what_it_is_for()
+        {
+            var text = Export(Sheet("T", new Dictionary<string, object> { ["A1"] = 1.0 }));
+            Assert.StartsWith("# Spreadsheet: Test.xlsx", text);
+            Assert.Contains("## Format", text);
+            Assert.DoesNotContain("prompt", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("review", text, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

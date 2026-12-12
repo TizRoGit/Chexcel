@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-- **Export for AI review** (Audit group): writes the workbook, or the active sheet, as one Markdown file to give to an AI assistant for review and reconciliation. Chexcel only writes the file, next to the workbook; nothing is sent anywhere.
+- **Export for AI** (Audit group): writes the workbook, or the active sheet, as one Markdown file an AI assistant can read, for whatever you want to do with it: questions, reviews, reconciliations, documentation. Chexcel only writes the file, next to the workbook; nothing is sent anywhere.
   - Every non-empty cell is there, in reading order. A formula copied over a range is shown once, with its range; cells that break the pattern are listed on their own. Large blocks of typed-in data are summarised with their first and last rows.
   - Values: summary (sample calculated values), all, or none. Number formats and dates are shown; spilled ranges are shown with their formula.
   - Chexcel does not guess labels, units or layout, so it works on any spreadsheet: the AI reads them from the text cells.
-  - Flags section of mechanical checks: cells that differ from their neighbours on both sides, numbers typed into formulas, error values, references to empty cells, circular references, formulas that catch errors, volatile functions, typed-in numbers nothing uses, hidden rows, columns and sheets with content.
-  - The file starts with a short guide to its layout and a suggested prompt, and gives its size in tokens.
+  - Optional notes of mechanical facts: cells that differ from their neighbours on both sides, numbers typed into formulas, error values, references to empty cells, circular references, formulas that catch errors, volatile functions, typed-in numbers nothing uses, hidden rows, columns and sheets with content.
+  - The file is written for the AI, not for people: it starts with a short description of its format and gives its size in tokens. There is no built-in prompt; you ask the AI what you want.
 
 ## 1.1.1
 

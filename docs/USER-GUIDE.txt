@@ -52,9 +52,9 @@ WHAT'S IN IT
             Hardcoded numbers in formulas, External links, Unused inputs, Dead calculations,
             Calculation flow, Names manager. Deltas sheet (asks where the numbers start; timeline rows
             and labels above / left of it stay as links; PASTED and DELTAS tabs are red).
-            Export for AI (writes the workbook or the active sheet as "<name> - AI review.md" next to
-            the workbook, for an AI assistant to review: copied formulas shown once per range, values
-            summarised, all or none, and a Flags section of mechanical checks; nothing is sent anywhere).
+            Export for AI (writes the workbook or the active sheet as "<name> - for AI.md" next to the
+            workbook, one text file an AI assistant can read for any task: copied formulas shown once per
+            range, values summarised, all or none, optional notes of mechanical facts; nothing is sent).
   Tools     Macro explorer (list and run VBA procedures in open workbooks and macro add-ins),
             Chart Builder (select the data, click Use Excel selection, pick a type: column, bar, line,
             area, column / line combo, area / line combo, pie, doughnut, scatter, bridge, football

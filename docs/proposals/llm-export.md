@@ -128,6 +128,9 @@ wrong guess is visible and harmless.
 
 ## Built
 
+- Generic, not review-specific: the file only describes the spreadsheet, for an LLM to read for any task (questions,
+  reviews, reconciliations). No suggested prompt; the file is not meant for people. Named "<book> - for AI.md".
+- The mechanical flags are an optional "Notes" section, worded as facts rather than findings.
 - Values default: summary. Number formats are shown (as facts, in brackets); font and fill colours are not, yet.
 - Sheet sizes are given as the used range's address (e.g. B2:J15), not a cell count.
 - Reconciliation is left for later: export both versions, or use Compare first.

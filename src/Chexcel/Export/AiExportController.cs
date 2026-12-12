@@ -16,7 +16,7 @@ using Excel = Microsoft.Office.Interop.Excel;
 namespace Chexcel.Export
 {
     /// <summary>
-    /// Export for AI review: reads the workbook (or the active sheet) from Excel, has <see cref="AiExport"/> write it as
+    /// Export for AI: reads the workbook (or the active sheet) from Excel, has <see cref="AiExport"/> write it as
     /// Markdown, saves the file next to the workbook and shows it in File Explorer. Nothing is sent anywhere. Excel thread.
     /// </summary>
     internal static class AiExportController
@@ -72,7 +72,7 @@ namespace Chexcel.Export
         private static string OutputPath(Excel.Workbook wb, string sheetName)
         {
             string name = Path.GetFileNameWithoutExtension(wb.Name);
-            string file = (sheetName == null ? name : $"{name} - {sheetName}") + " - AI review.md";
+            string file = (sheetName == null ? name : $"{name} - {sheetName}") + " - for AI.md";
             foreach (char c in Path.GetInvalidFileNameChars()) file = file.Replace(c, '_');
             string folder = null;
             try { folder = wb.Path; } catch { }

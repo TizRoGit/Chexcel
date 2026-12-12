@@ -92,9 +92,9 @@ namespace Chexcel.Export
     }
 
     /// <summary>
-    /// Writes a workbook as one Markdown file for an LLM to review. Deliberately mechanical: every non-empty cell is
+    /// Writes a workbook as one Markdown file an LLM can read (for any task: questions, reviews, reconciliations…). Deliberately mechanical: every non-empty cell is
     /// represented in reading order, copied formulas are shown once per block, and nothing about labels, units or
-    /// layout is guessed (the LLM reads the text cells itself). Flags are facts Chexcel can check exactly.
+    /// layout is guessed (the LLM reads the text cells itself). Notes are facts Chexcel can check exactly.
     /// </summary>
     public static class AiExport
     {
@@ -109,28 +109,20 @@ namespace Chexcel.Export
             foreach (var s in wb.Sheets) stats.Add(WriteSheet(s, o, body, flags));
 
             var x = new StringBuilder();
-            x.AppendLine($"# Spreadsheet for review: {wb.Name}");
+            x.AppendLine($"# Spreadsheet: {wb.Name}");
             x.AppendLine();
-            x.AppendLine($"Exported by {wb.Producer ?? "Chexcel"} on {wb.When:yyyy-MM-dd HH:mm}. Scope: {wb.Scope ?? "whole workbook"}. " +
+            x.AppendLine($"Written by {wb.Producer ?? "Chexcel"} on {wb.When:yyyy-MM-dd HH:mm} from the open workbook. Scope: {wb.Scope ?? "whole workbook"}. " +
                          $"Values: {o.Values.ToString().ToLowerInvariant()}. Size: about {{TOKENS}} tokens.");
             x.AppendLine();
-            x.AppendLine("## How to read this file");
+            x.AppendLine("## Format");
             x.AppendLine();
-            x.AppendLine("- Sheets are listed in workbook order, and cells in reading order (row by row, left to right). Each line starts with the cell or range address; a blank line separates rows.");
-            x.AppendLine("- Text is in double quotes. Numbers are the stored values, not as displayed; `[…]` after a value is its number format when not General (so 0.04 `[0.0%]` displays as 4.0%). Dates are stored as serial numbers; the date is added in brackets.");
-            x.AppendLine("- A formula copied over a range is shown once: the range, then the formula as written in its first (top-left) cell. Relative references shift across the range in the usual way. Cells inside the range that hold something else are listed on their own lines.");
+            x.AppendLine("- Sheets are in workbook order; cells in reading order (row by row, left to right). Each line starts with a cell or range address; a blank line separates rows.");
+            x.AppendLine("- Text is in double quotes. Numbers are stored values, not as displayed; `[…]` after a value is its number format when not General (0.04 `[0.0%]` displays as 4.0%). Dates are serial numbers, with the date in brackets.");
+            x.AppendLine("- A formula copied over a range is shown once: the range, then the formula in its first (top-left) cell; relative references shift across the range as usual. Cells in the range holding something else are listed on their own lines.");
             x.AppendLine("- `→` introduces calculated values. `×n` marks n neighbouring cells holding the same text or number.");
             x.AppendLine("- Large blocks of typed-in data are summarised with their first and last rows (values: summary), or listed in full (values: all).");
-            x.AppendLine("- The Flags section at the end lists mechanical observations made by Chexcel. They are facts to check, not conclusions: some will be deliberate.");
-            x.AppendLine("- Chexcel does not interpret labels, units or layout. Read them from the text cells.");
-            x.AppendLine();
-            x.AppendLine("## Suggested prompt");
-            x.AppendLine();
-            x.AppendLine("> You are reviewing the spreadsheet in this file. Using only this file:");
-            x.AppendLine("> 1. Describe what the workbook does, its main inputs and outputs, and how the sheets feed each other.");
-            x.AppendLine("> 2. Check the logic for errors and inconsistencies: formulas that break the pattern of their neighbours, typed-in values where formulas are expected, wrong or missing references, sign and unit mistakes, and risky constructs. Use the Flags section as a starting point, but confirm each one against the cells.");
-            x.AppendLine("> 3. For each issue, give the cell references (Sheet!Cell), what is wrong, its effect on the results, and a suggested fix.");
-            x.AppendLine("> 4. Say what you could not check from this file.");
+            x.AppendLine("- Labels, units and layout are not interpreted: they are in the text cells.");
+            if (o.Flags) x.AppendLine("- The Notes section at the end lists mechanical observations (patterns, errors, typed-in numbers in formulas…). They are facts about the cells, not judgements; many are deliberate.");
             x.AppendLine();
             x.AppendLine("## Workbook");
             x.AppendLine();
@@ -149,9 +141,7 @@ namespace Chexcel.Export
             if (o.Flags)
             {
                 x.AppendLine();
-                x.AppendLine("## Flags");
-                x.AppendLine();
-                x.AppendLine("Mechanical observations by Chexcel, for the reviewer to confirm. Some will be deliberate.");
+                x.AppendLine("## Notes");
                 if (flags.Count == 0) { x.AppendLine(); x.AppendLine("None."); }
                 foreach (var kind in FlagOrder.Concat(flags.Keys.Except(FlagOrder)).Where(flags.ContainsKey))
                 {

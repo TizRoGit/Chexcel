@@ -9,7 +9,7 @@ using Chexcel.Infrastructure;
 
 namespace Chexcel.UI
 {
-    /// <summary>Options for Export for AI review: scope, how many values, flags on or off.</summary>
+    /// <summary>Options for Export for AI: scope, how many values, notes on or off.</summary>
     internal sealed class AiExportWindow : Window
     {
         private static AiExportWindow _instance;
@@ -21,7 +21,7 @@ namespace Chexcel.UI
         private readonly RadioButton _whole = new RadioButton { Content = "Whole workbook", Margin = new Thickness(0, 0, 0, 4) };
         private readonly RadioButton _oneSheet = new RadioButton();
         private readonly ComboBox _values = new ComboBox { Padding = new Thickness(6, 3, 6, 3) };
-        private readonly CheckBox _flags = new CheckBox { Content = "Add Chexcel's flags (pattern breaks, typed-in numbers, errors, unused inputs…)", Margin = new Thickness(0, 12, 0, 0) };
+        private readonly CheckBox _flags = new CheckBox { Content = "Add notes (pattern breaks, numbers typed into formulas, errors, unused inputs…)", Margin = new Thickness(0, 12, 0, 0) };
 
         public static void Open(IntPtr excelHwnd, string book, string sheet)
         {
@@ -37,7 +37,7 @@ namespace Chexcel.UI
         {
             _book = book;
             _sheet = sheet;
-            Title = "Chexcel – Export for AI review";
+            Title = "Chexcel – Export for AI";
             Width = 500;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
@@ -53,11 +53,11 @@ namespace Chexcel.UI
             var root = new DockPanel();
             var header = new Border { Background = ResultsWindow.TealDark, Padding = new Thickness(12, 8, 12, 8) };
             var hs = new StackPanel();
-            hs.Children.Add(new TextBlock { Text = "Export for AI review", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
+            hs.Children.Add(new TextBlock { Text = "Export for AI", Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
             hs.Children.Add(new TextBlock
             {
-                Text = "Writes the workbook as one text file you can give to an AI assistant to review. " +
-                       "Chexcel only writes the file, next to the workbook: nothing is sent anywhere.",
+                Text = "Writes the workbook as one text file an AI assistant can read: to answer questions about it, " +
+                       "review it, reconcile it or anything else. Chexcel only writes the file: nothing is sent anywhere.",
                 Foreground = ResultsWindow.B(0xCF, 0xE8, 0xE6), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
             });
             header.Child = hs;
@@ -96,8 +96,7 @@ namespace Chexcel.UI
             body.Children.Add(ResultsWindow.ToggleWithoutCapture(_flags));
             body.Children.Add(new TextBlock
             {
-                Text = $"Saved as \"{System.IO.Path.GetFileNameWithoutExtension(book)} - AI review.md\". " +
-                       "Attach it to a chat or paste it in; the file starts with a suggested prompt.",
+                Text = $"Saved next to the workbook as \"{System.IO.Path.GetFileNameWithoutExtension(book)} - for AI.md\". Attach it to a chat.",
                 Foreground = ResultsWindow.Ink, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
             });
             root.Children.Add(body);

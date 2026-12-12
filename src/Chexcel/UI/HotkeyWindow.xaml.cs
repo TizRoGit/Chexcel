@@ -48,7 +48,7 @@ namespace Chexcel.UI
             (CommandIds.TraceError, "Trace error", "Follow #N/A, #DIV/0!… back to its source"),
             (CommandIds.Symbols, "Symbol again", "Insert the last symbol picked from the Symbols menu again"),
             (CommandIds.Compare, "Compare", "Two sheets or workbooks"),
-            (CommandIds.ExportForAi, "Export for AI review", "The workbook as a text file for an AI assistant"),
+            (CommandIds.ExportForAi, "Export for AI", "The workbook as one text file an AI assistant can read"),
             (CommandIds.UniqueFormulas, "Unique formulas", "Each distinct formula once"),
             (CommandIds.HardcodedFormulas, "Hardcoded numbers in formulas", "Formulas like =B4*1.05"),
             (CommandIds.ExternalLinks, "External links", "Formulas referring to other workbooks"),

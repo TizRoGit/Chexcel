@@ -142,7 +142,7 @@ namespace Chexcel.UI
                 Button(x, "btnNames", "Names manager", CommandIds.NamesManager, "names", true, null, menu: true, description: "Broken, unused, external and hidden names.");
                 x.Append("</menu>");
                 Button(x, "btnDeltas", "Deltas Sheet", CommandIds.DeltaSheets, "deltas", true, "Snapshot this sheet and show live minus snapshot.");
-                Button(x, "btnAiExport", "Export for AI", CommandIds.ExportForAi, "aiexport", true, "Write the workbook as a text file to give to an AI assistant for review. Nothing is sent anywhere.");
+                Button(x, "btnAiExport", "Export for AI", CommandIds.ExportForAi, "aiexport", true, "Write the workbook as one text file an AI assistant can read. Nothing is sent anywhere.");
             });
 
             Group(x, "grpTools", "Tools", () =>
