@@ -30,7 +30,9 @@ namespace Chexcel.UI
             w.ShowInTaskbar = false;
             new WindowInteropHelper(w).Owner = excelHwnd;
             // While still foreground, hand activation back to Excel; otherwise Windows may pick another app.
-            w.Closing += (s, e) => { if (!e.Cancel && w.IsActive) SetForegroundWindow(excelHwnd); };
+            // Use the workbook window it follows now (it changes as the window navigates to other workbooks), so closing
+            // leaves you in the workbook you navigated to rather than the one it was opened from.
+            w.Closing += (s, e) => { if (!e.Cancel && w.IsActive) SetForegroundWindow(ExcelHwnd(w) is var h && h != IntPtr.Zero ? h : excelHwnd); };
             w.Closed += (s, e) => ExcelWindows.Remove(w);
             w.SourceInitialized += (s, e) => HwndSource.FromHwnd(new WindowInteropHelper(w).Handle)?.AddHook(FirstClickHook(w));
         }
@@ -102,6 +104,13 @@ namespace Chexcel.UI
             if (IntPtr.Size == 8) SetWindowLongPtr64(hwnd, GWL_HWNDPARENT, excelHwnd);
             else SetWindowLong32(hwnd, GWL_HWNDPARENT, excelHwnd.ToInt32());
             SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+
+        /// <summary>Records the new Excel owner of the Chexcel window with this handle (UI thread).</summary>
+        public static void SetExcelHwnd(IntPtr hwnd, IntPtr excelHwnd)
+        {
+            foreach (var w in new List<Window>(ExcelWindows.Keys))
+                if (new WindowInteropHelper(w).Handle == hwnd) { SetExcelHwnd(w, excelHwnd); return; }
         }
 
         /// <summary>Records the window's new Excel owner (UI thread).</summary>

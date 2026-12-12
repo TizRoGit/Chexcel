@@ -138,14 +138,24 @@ namespace Chexcel.Explorer
             {
                 if (!Navigator.Goto(t)) return;
                 Navigator.KeepClearOf(window);
-                UI.Companion.FollowOwner(window, new IntPtr(App.Hwnd));
+                var excel = Navigator.ActiveWindowHwnd();
+                UI.Companion.FollowOwner(window, excel);
+                UiThread.Post(() => UI.Companion.SetExcelHwnd(window, excel));
             });
 
         /// <summary>Enter: stay at the target, remembering the origin for Jump Back.</summary>
         public static void RequestJump(NavTarget t) => OnExcel(() => Navigator.Jump(_origin, t));
 
-        /// <summary>Esc: put the selection back where the explorer was opened.</summary>
-        public static void RequestReturnToOrigin() => OnExcel(() => Navigator.Goto(_origin));
+        /// <summary>
+        /// The explorer closed: the selection stays where browsing left it. If that's not where the explorer was opened,
+        /// the start cell goes into the Jump Back history so it's one keypress away.
+        /// </summary>
+        public static void RequestRememberOrigin() =>
+            OnExcel(() =>
+            {
+                var here = Navigator.Current();
+                if (_origin != null && here != null && !Navigator.Same(here, _origin)) Navigator.Record(_origin);
+            });
 
         /// <summary>Re-root the explorer on a target cell (first cell of a range) in the given mode.</summary>
         public static void RequestReroot(NavTarget t, ExplorerMode mode, Action<ExplorerNode> done) =>

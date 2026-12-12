@@ -64,6 +64,7 @@ namespace Chexcel.UI
                 ExplorerController.ResetIncludeIndirect();
                 Highlighter.Stop();
                 ExplorerController.SetReturnShortcut(false);
+                ExplorerController.RequestRememberOrigin();
             };
             Loaded += (s, e) => ExplorerController.SetReturnShortcut(true);
 
@@ -520,8 +521,7 @@ namespace Chexcel.UI
             {
                 e.Handled = true;
                 _navTimer.Stop();
-                ExplorerController.RequestReturnToOrigin();
-                    Close();
+                Close();
             }
         }
 

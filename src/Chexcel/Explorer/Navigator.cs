@@ -18,6 +18,16 @@ namespace Chexcel.Explorer
 
         private static Excel.Application App => (Excel.Application)ExcelDnaUtil.Application;
 
+        /// <summary>
+        /// Excel thread: the window of the active workbook. Each workbook has its own top-level window, and
+        /// Application.Hwnd is always the first one, so it can't be used to follow a move to another workbook.
+        /// </summary>
+        public static IntPtr ActiveWindowHwnd()
+        {
+            try { int h = App.ActiveWindow?.Hwnd ?? 0; if (h != 0) return new IntPtr(h); } catch { }
+            try { return new IntPtr(App.Hwnd); } catch { return IntPtr.Zero; }
+        }
+
         /// <summary>The active cell (or selection) as a target.</summary>
         public static NavTarget Current()
         {
@@ -210,7 +220,7 @@ namespace Chexcel.Explorer
             Goto(to);
         }
 
-        private static bool Same(NavTarget a, NavTarget b) =>
+        internal static bool Same(NavTarget a, NavTarget b) =>
             a != null && b != null && a.Workbook == b.Workbook && a.Sheet == b.Sheet && a.Address == b.Address;
 
         private static void Push(List<NavTarget> stack, NavTarget t)

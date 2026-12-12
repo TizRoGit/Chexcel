@@ -84,7 +84,7 @@ KEYBOARD SHORTCUTS
   Ctrl+Alt+X   Focus view (again to return)
 
 IN THE FORMULA EXPLORER
-  Up / Down move      Right / Left expand / collapse     Enter go to cell     Esc back to start
+  Up / Down move      Right / Left expand / collapse     Enter go to cell     Esc close (stays put)
   T  active path only     S  simplified formula     H  highlight on grid    Alt+Z  expand all
   Tab  precedents <-> dependents     Ctrl+[ / Ctrl+]  explore the selected cell
   Backspace  previous root     F2  edit the cell     Ctrl+Backspace  back to Excel (and back again)

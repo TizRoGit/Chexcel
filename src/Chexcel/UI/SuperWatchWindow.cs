@@ -376,7 +376,7 @@ namespace Chexcel.UI
         /// <summary>Excel thread: after another workbook's window came forward, keep this window in front of it.</summary>
         private void StayInFront(IntPtr hwnd)
         {
-            var excel = new IntPtr(((Microsoft.Office.Interop.Excel.Application)ExcelDnaUtil.Application).Hwnd);
+            var excel = Navigator.ActiveWindowHwnd();
             Navigator.KeepClearOf(hwnd);
             Companion.FollowOwner(hwnd, excel);
             UiThread.Post(() => Companion.SetExcelHwnd(this, excel));

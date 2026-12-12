@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- **Closing a window leaves you where you navigated to.** Esc in the explorer no longer jumps back to the cell you started from; Jump Back still takes you there.
+- After moving to another workbook from the explorer, SuperFind, SuperWatch, Compare or other result lists, the window stays in front of that workbook, and closing it leaves that workbook active (it used to switch back to the workbook the window was opened from).
+
 ## 1.1.0
 
 - **PowerWatch is now SuperWatch, and PowerFind is now SuperFind.** Watched cells, find options and any shortcuts you set for them carry over.

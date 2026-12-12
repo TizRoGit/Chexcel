@@ -364,7 +364,7 @@ namespace Chexcel.UI
                 try
                 {
                     if (keepFocus) Navigator.Goto(t); else Navigator.Jump(Navigator.Current(), t);
-                    var excel = new IntPtr(((Microsoft.Office.Interop.Excel.Application)ExcelDnaUtil.Application).Hwnd);
+                    var excel = Navigator.ActiveWindowHwnd();
                     Navigator.KeepClearOf(hwnd);
                     Companion.FollowOwner(hwnd, excel);
                     UiThread.Post(() => Companion.SetExcelHwnd(this, excel));
