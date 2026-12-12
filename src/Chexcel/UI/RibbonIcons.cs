@@ -119,7 +119,7 @@ namespace Chexcel.UI
             "unique", "unused", "dead", "flow", "path", "names", "unapplynames", "macros", "chart", "svg", "cleanup", "settings", "about",
             "autocolour", "numfmt", "fontcolour", "utilities", "copysum", "multiply", "flip", "iferror", "smartfill",
             "unhide", "rehide", "r1c1", "traceerror", "symbols", "pastelink", "highlight", "prune", "simplify", "comments",
-            "centeracross", "gridlines", "sheetindex", "hardcodes", "extlinks", "tidystyles", "optreport", "logo",
+            "centeracross", "gridlines", "sheetindex", "hardcodes", "extlinks", "tidystyles", "optreport", "aiexport", "logo",
         };
 
         // ---------------- designs (32 × 32 grid, live area 2–30) ----------------
@@ -400,6 +400,12 @@ namespace Chexcel.UI
                 case "extlinks":
                     Page(c, 2, 2, 20, 22, lines: 3);
                     Link(c, 23.5f, 23.5f, p.Blue);
+                    break;
+                case "aiexport":   // a page of text with a speech bubble: the workbook as text, for a chat
+                    Page(c, 3, 2, 19, 25, 5);
+                    c.Box(14, 15, 16, 11, p.Blue, p.BlueFill, 3);
+                    c.Dot(18.5f, 20.5f, 1.3f, p.Blue); c.Dot(22, 20.5f, 1.3f, p.Blue); c.Dot(25.5f, 20.5f, 1.3f, p.Blue);
+                    c.Line(17, 26, 16, 29.5f, p.Blue); c.Line(16, 29.5f, 20.5f, 26, p.Blue);
                     break;
                 case "optreport":   // a gauge: how heavy the workbook is
                     using (var g = new GraphicsPath())

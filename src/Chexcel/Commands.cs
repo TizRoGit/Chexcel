@@ -20,6 +20,7 @@ namespace Chexcel
         public const string Undo = "Chexcel_Undo";
         public const string Compare = "Chexcel_Compare";
         public const string DeltaSheets = "Chexcel_DeltaSheets";
+        public const string ExportForAi = "Chexcel_ExportForAI";
         public const string ChartWizard = "Chexcel_ChartWizard";
         public const string CleanUp = "Chexcel_CleanUp";
         public const string UniqueFormulas = "Chexcel_UniqueFormulas";
@@ -204,6 +205,9 @@ namespace Chexcel
 
         [ExcelCommand(Name = CommandIds.OptimisationReport)]
         public static void OptimisationReport() => Safe(Audit.OptimisationReport.Run);
+
+        [ExcelCommand(Name = CommandIds.ExportForAi)]
+        public static void ExportForAi() => Safe(Export.AiExportController.Show);
 
         [ExcelCommand(Name = CommandIds.DeltaSheets)]
         public static void DeltaSheets() => Safe(Editing.DeltaSheets.Run);
