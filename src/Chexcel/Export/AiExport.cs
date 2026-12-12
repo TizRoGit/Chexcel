@@ -117,9 +117,9 @@ namespace Chexcel.Export
             x.AppendLine("## Format");
             x.AppendLine();
             x.AppendLine("- Sheets are in workbook order; cells in reading order (row by row, left to right). Each line starts with a cell or range address; a blank line separates rows.");
-            x.AppendLine("- Text is in double quotes. Numbers are stored values, not as displayed; `[…]` after a value is its number format when not General (0.04 `[0.0%]` displays as 4.0%). Dates are serial numbers, with the date in brackets.");
-            x.AppendLine("- A formula copied over a range is shown once: the range, then the formula in its first (top-left) cell; relative references shift across the range as usual. Cells in the range holding something else are listed on their own lines.");
-            x.AppendLine("- `→` introduces calculated values. `×n` marks n neighbouring cells holding the same text or number.");
+            x.AppendLine("- Text is in double quotes. Numbers are stored values, not as displayed; `[…]` after a value is its number format when that changes the meaning (0.04 `[0.0%]` displays as 4.0%; also scaling, currency and text formats); plain number layouts are left out. Dates are serial numbers, with the date in brackets.");
+            x.AppendLine("- A formula copied along a row (or down a column) is shown once: the range, then the formula in its first cell; relative references shift along the range as usual. A cell in the range holding something else is listed on its own line.");
+            x.AppendLine("- `→` introduces calculated values: all of them for short ranges, else the first and last few, with the total, minimum, maximum and where the non-zero values start and end. `×n` marks n neighbouring cells holding the same text or number.");
             x.AppendLine("- Large blocks of typed-in data are summarised with their first and last rows (values: summary), or listed in full (values: all).");
             x.AppendLine("- Labels, units and layout are not interpreted: they are in the text cells.");
             if (o.Flags) x.AppendLine("- The Notes section at the end lists mechanical observations (patterns, errors, typed-in numbers in formulas…). They are facts about the cells, not judgements; many are deliberate.");
@@ -278,6 +278,35 @@ namespace Chexcel.Export
                     }
                 }
 
+            // ---- lines: each block is listed one row at a time (one column at a time when taller than wide), so each
+            // row's formula sits next to its labels; a short single column lists each cell on its own line ----
+            var segOf = new int[n, m];
+            var segs = new List<Block> { null };
+            foreach (var b in blocks.Skip(1))
+            {
+                int h = b.MaxR - b.MinR + 1, w = b.MaxC - b.MinC + 1;
+                IEnumerable<IGrouping<int, (int R, int C)>> lines;
+                if (w == 1 && h > 1 && h <= o.ListAllUpTo) lines = b.Cells.GroupBy(c => c.R);
+                else if (h == 1 || w == 1) lines = b.Cells.GroupBy(c => 0);
+                else if (w >= h) lines = b.Cells.GroupBy(c => c.R);
+                else lines = b.Cells.GroupBy(c => -1 - c.C);
+                bool byCol = w < h && w > 1;
+                foreach (var g in lines)
+                {
+                    var ordered = byCol ? g.OrderBy(c => c.R).ToList() : g.OrderBy(c => c.R).ThenBy(c => c.C).ToList();
+                    Block seg = null;
+                    (int R, int C) prev = (-9, -9);
+                    foreach (var c in ordered)
+                    {
+                        bool next = seg != null && (byCol ? c.R == prev.R + 1 : (c.C == prev.C + 1 && c.R == prev.R) || (w == 1 && c.R == prev.R + 1));
+                        if (!next) { seg = new Block { Key = b.Key }; segs.Add(seg); }
+                        seg.Add(c.R, c.C);
+                        segOf[c.R, c.C] = segs.Count - 1;
+                        prev = c;
+                    }
+                }
+            }
+
             // ---- typed-in data blocks: big connected areas of constants that are mostly numbers ----
             var dataOf = new int[n, m];
             var data = new List<Block> { null };
@@ -325,7 +354,7 @@ namespace Chexcel.Export
                     if (done[i, j] || kind[i, j] == Empty || kind[i, j] == Spilled) continue;
                     if (kind[i, j] == Formula)
                     {
-                        var b = blocks[blockOf[i, j]];
+                        var b = segs[segOf[i, j]];
                         foreach (var (r, c) in b.Cells) done[r, c] = true;
                         Line(i, BlockText(b));
                         continue;
@@ -337,25 +366,32 @@ namespace Chexcel.Export
                         Line(i, DataText(b));
                         continue;
                     }
-                    // A run of neighbouring cells with the same constant (down or across), else the cell alone.
-                    int down = 1, across = 1;
-                    while (i + down < n && !done[i + down, j] && dataOf[i + down, j] == 0 && SameConst(i, j, i + down, j)) down++;
+                    // The same constant down a column (×n), else the run of constants along the row on one line.
+                    int down = DownRun(i, j);
+                    int across = 1;
                     while (j + across < m && !done[i, j + across] && dataOf[i, j + across] == 0 && SameConst(i, j, i, j + across)) across++;
                     if (down >= 3 && down >= across)
                     {
                         for (int r = i; r < i + down; r++) done[r, j] = true;
                         Line(i, $"{Rng(i, j, i + down - 1, j)}: {Const(i, j)} ×{down}");
+                        continue;
                     }
-                    else if (across >= 3)
+                    if (across >= 3)
                     {
                         for (int c = j; c < j + across; c++) done[i, c] = true;
                         Line(i, $"{Rng(i, j, i, j + across - 1)}: {Const(i, j)} ×{across}");
+                        continue;
                     }
-                    else
-                    {
-                        done[i, j] = true;
-                        Line(i, $"{A(i, j)}: {Const(i, j)}");
-                    }
+                    int end = j;
+                    while (end + 1 < m && IsConst(i, end + 1) && !done[i, end + 1] && dataOf[i, end + 1] == 0 && DownRun(i, end + 1) < 3) end++;
+                    for (int c = j; c <= end; c++) done[i, c] = true;
+                    if (end == j) { Line(i, $"{A(i, j)}: {Const(i, j)}"); continue; }
+                    var run = Enumerable.Range(j, end - j + 1).Select(c => (R: i, C: c)).ToList();
+                    var notes = run.Where(c => V(c.R, c.C) is double).Select(c => FormatNote(Fmt(c.R, c.C))).Distinct().ToList();
+                    string rawFmt = notes.Count == 1 && run.All(c => V(c.R, c.C) is double) ? Fmt(i, j) : null;
+                    string list = rawFmt != null || notes.Count == 0 ? ValueList(run, rawFmt)
+                                : string.Join(" | ", run.Select(c => $"{A(c.R, c.C)} {Const(c.R, c.C)}"));
+                    Line(i, $"{Rng(i, j, i, end)}: {list}{(rawFmt != null ? FmtTag(rawFmt) : "")}");
                 }
             if (formulas + texts + numbers + others == 0) x.AppendLine("(empty)");
 
@@ -416,6 +452,7 @@ namespace Chexcel.Export
                 {
                     // Per row, runs of typed-in numbers nothing uses; data blocks as one line each.
                     var perData = new Dictionary<int, int>();
+                    var rects = new List<int[]>(); // r1, r2, c1, c2
                     for (int i = 0; i < n; i++)
                     {
                         int j = 0;
@@ -426,9 +463,15 @@ namespace Chexcel.Export
                             if (dataOf[i, j] != 0) { perData[dataOf[i, j]] = perData.TryGetValue(dataOf[i, j], out var k0) ? k0 + 1 : 1; j++; continue; }
                             int k = j;
                             while (k + 1 < m && Unused(k + 1) && dataOf[i, k + 1] == 0) k++;
-                            Flag(FlagUnused, $"{sn}!{Rng(i, j, i, k)}: {(k == j ? Const(i, j) : $"{k - j + 1} numbers")}");
+                            var above = rects.FirstOrDefault(q => q[1] == i - 1 && q[2] == j && q[3] == k);
+                            if (above != null) above[1] = i; else rects.Add(new[] { i, i, j, k });
                             j = k + 1;
                         }
+                    }
+                    foreach (var q in rects)
+                    {
+                        int count = (q[1] - q[0] + 1) * (q[3] - q[2] + 1);
+                        Flag(FlagUnused, $"{sn}!{Rng(q[0], q[2], q[1], q[3])}: {(count == 1 ? Const(q[0], q[2]) : $"{count:N0} numbers")}");
                     }
                     foreach (var kv in perData)
                         Flag(FlagUnused, $"{sn}!{BlockRange(data[kv.Key])} (typed-in data): {kv.Value:N0} numbers");
@@ -460,6 +503,17 @@ namespace Chexcel.Export
                 if (kind[i1, j1] != kind[i2, j2] || kind[i1, j1] == Formula || kind[i1, j1] == Empty) return false;
                 return Equals(V(i1, j1), V(i2, j2)) || (V(i1, j1) is ErrorValue e1 && V(i2, j2) is ErrorValue e2 && e1.Text == e2.Text);
             }
+
+            bool IsConst(int i, int j) => kind[i, j] != Empty && kind[i, j] != Formula && kind[i, j] != Spilled;
+
+            int DownRun(int i, int j)
+            {
+                int d = 1;
+                while (i + d < n && !done[i + d, j] && dataOf[i + d, j] == 0 && SameConst(i, j, i + d, j)) d++;
+                return d;
+            }
+
+            string FmtTag(string raw) { var note = FormatNote(raw); return note != null ? $" [{note}]" : ""; }
 
             string Fmt(int i, int j)
             {
@@ -496,7 +550,7 @@ namespace Chexcel.Export
             {
                 var v = V(i, j);
                 string fmt = v is double ? Fmt(i, j) : null;
-                return Show(v, fmt) + (fmt != null ? $" [{fmt}]" : "");
+                return Show(v, fmt) + FmtTag(fmt);
             }
 
             string BlockRange(Block b) => Rng(b.MinR, b.MinC, b.MaxR, b.MaxC);
@@ -506,7 +560,7 @@ namespace Chexcel.Export
                 var (fi, fj) = b.First;
                 string f = F(fi, fj);
                 string fmt = Fmt(fi, fj);
-                string fmtText = fmt != null ? $" [{fmt}]" : "";
+                string fmtText = FmtTag(fmt);
                 if (b.Cells.Count == 1 && spillAt.TryGetValue((fi, fj), out var sp))
                 {
                     var spilled = new List<(int R, int C)>();
@@ -540,12 +594,22 @@ namespace Chexcel.Export
                 var cells = list.OrderBy(c => c.R).ThenBy(c => c.C).ToList();
                 if (o.Values == ValueDetail.All || cells.Count <= o.ListAllUpTo)
                     return string.Join(" | ", cells.Select(c => $"{A(c.R, c.C)} {Show(V(c.R, c.C), fmt)}"));
-                var nums = cells.Select(c => V(c.R, c.C)).OfType<double>().ToList();
-                var errs = cells.Select(c => V(c.R, c.C)).OfType<ErrorValue>().GroupBy(e => e.Text).Select(g => $"{g.Count():N0} {g.Key}");
+                var vals = cells.Select(c => V(c.R, c.C)).ToList();
+                var nums = vals.OfType<double>().ToList();
+                if (nums.Count == cells.Count && nums.All(d => d == 0)) return $"all {cells.Count:N0} are 0";
+                var errs = vals.OfType<ErrorValue>().GroupBy(e => e.Text).Select(g => $"{g.Count():N0} {g.Key}");
                 var parts = new List<string>();
-                if (nums.Count > 0) parts.Add($"min {Num(nums.Min())}, max {Num(nums.Max())}");
+                if (nums.Count > 0)
+                {
+                    bool date = fmt != null && IsDateFormat(fmt);
+                    parts.Add((date ? "" : $"total {Num(nums.Sum())}, ") + $"min {Show(nums.Min(), fmt)}, max {Show(nums.Max(), fmt)}");
+                    int first = vals.FindIndex(v => v is double d && d != 0), last = vals.FindLastIndex(v => v is double d && d != 0);
+                    if (!date && first >= 0 && (first > 0 || last < vals.Count - 1))
+                        parts.Add(first == last ? $"non-zero only in {A(cells[first].R, cells[first].C)}"
+                                                : $"non-zero from {A(cells[first].R, cells[first].C)} to {A(cells[last].R, cells[last].C)}");
+                }
                 parts.AddRange(errs);
-                string text = string.Join(" | ", cells.Take(4).Select(c => $"{A(c.R, c.C)} {Show(V(c.R, c.C), fmt)}")) + " | … | " +
+                string text = string.Join(" | ", cells.Take(3).Select(c => $"{A(c.R, c.C)} {Show(V(c.R, c.C), fmt)}")) + " | … | " +
                               string.Join(" | ", cells.Skip(cells.Count - 2).Select(c => $"{A(c.R, c.C)} {Show(V(c.R, c.C), fmt)}"));
                 return parts.Count > 0 ? text + $"  ({string.Join("; ", parts)})" : text;
             }
@@ -566,7 +630,7 @@ namespace Chexcel.Export
                     if (nums.Count > 0)
                     {
                         string fmt = Fmt(nums[0].r, c);
-                        bits.Add($"{nums.Count:N0} numbers {Show(nums.Min(t => (double)t.v), fmt)} to {Show(nums.Max(t => (double)t.v), fmt)}, total {Num(nums.Sum(t => (double)t.v))}" + (fmt != null ? $" [{fmt}]" : ""));
+                        bits.Add($"{nums.Count:N0} numbers {Show(nums.Min(t => (double)t.v), fmt)} to {Show(nums.Max(t => (double)t.v), fmt)}, total {Num(nums.Sum(t => (double)t.v))}" + FmtTag(fmt));
                     }
                     if (txt > 0) bits.Add($"{txt:N0} text");
                     int other = vals.Count - nums.Count - txt;
@@ -603,6 +667,22 @@ namespace Chexcel.Export
         {
             if (d == Math.Floor(d) && Math.Abs(d) < 1e15) return d.ToString("0", CultureInfo.InvariantCulture);
             return d.ToString("G10", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// The number format, simplified, when it changes what a value means (percent, scaling, currency, text such as
+        /// "FY"); null for General, dates (shown decoded) and plain number layouts.
+        /// </summary>
+        public static string FormatNote(string fmt)
+        {
+            if (string.IsNullOrEmpty(fmt) || fmt == "General" || fmt == "@" || IsDateFormat(fmt)) return null;
+            string f = Regex.Replace(fmt, @"_.|\*.|\[(Red|Black|Blue|Green|White|Yellow|Magenta|Cyan|Color\d+)\]", "", RegexOptions.IgnoreCase);
+            bool meaningful = f.Contains("%") || Regex.IsMatch(f, @"[0#],+(?![0#,])") || Regex.IsMatch(f, @"[£$€¥]|\[\$")
+                              || Regex.IsMatch(f, "\"[^\"]{2,}\"") || Regex.IsMatch(f, @"[0#]\s*[xX]");
+            if (!meaningful) return null;
+            var sections = f.Split(';').Select(p => p.Trim()).ToList();
+            while (sections.Count > 1 && sections[sections.Count - 1].Length == 0) sections.RemoveAt(sections.Count - 1);
+            return sections.Where(p => p.Length > 0).Distinct().Count() == 1 && sections.All(p => p.Length > 0) ? sections[0] : string.Join(";", sections);
         }
 
         /// <summary>A number format that shows a date or time (d, m with d or y, y, h, s outside quotes and brackets).</summary>

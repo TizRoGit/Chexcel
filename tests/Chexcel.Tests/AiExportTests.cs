@@ -121,9 +121,9 @@ namespace Chexcel.Tests
             for (int r = 1; r <= 6; r++) { cells["A" + r] = (double)r; cells["B" + r] = $"=A{r}*3"; }
             cells["B4"] = "=A4*4";
             var text = Export(Sheet("Down", cells));
-            Assert.Contains("B1:B3 (3 cells): =A1*3", text);
+            Assert.Contains("B2: =A2*3", text);   // a short column lists each cell beside its row
             Assert.Contains("B4: =A4*4", text);
-            Assert.Contains("B5:B6 (2 cells): =A5*3", text);
+            Assert.Contains("B5: =A5*3", text);
             Assert.Contains("Down!B4 holds =A4*4, but B3 and B5 above and below share a formula", text);
         }
 
@@ -159,7 +159,7 @@ namespace Chexcel.Tests
             var cells = Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"={c}1+1"));
             foreach (var key in cells.Keys.Where(k => k.EndsWith("2") && !k.EndsWith("12"))) vals[key] = (double)A1Area.ColumnNumber(Regex.Match(key, "[A-Z]+").Value);
             var big = Export(Sheet("S", cells, vals));
-            Assert.Contains("A2 1 | B2 2 | C2 3 | D2 4 | … | S2 19 | T2 20  (min 1, max 20)", big);
+            Assert.Contains("A2 1 | B2 2 | C2 3 | … | S2 19 | T2 20  (total 210, min 1, max 20)", big);
 
             var none = Export(Sheet("S", cells, vals), new AiExportOptions { Values = ValueDetail.None });
             Assert.DoesNotContain("→", none.Substring(none.IndexOf("## Sheet", StringComparison.Ordinal)));
@@ -210,7 +210,8 @@ namespace Chexcel.Tests
                           formats: new Dictionary<string, string> { ["A1"] = "0.0%", ["A2"] = "d/m/yyyy" });
             var text = Export(s);
             Assert.Contains("A1: 0.04 [0.0%]", text);
-            Assert.Contains("A2: 45306 (2024-01-15) [d/m/yyyy]", text);
+            Assert.Contains("A2: 45306 (2024-01-15)", text);
+            Assert.DoesNotContain("d/m/yyyy", text);
             Assert.True(AiExport.IsDateFormat("dd-mmm-yy"));
             Assert.False(AiExport.IsDateFormat("#,##0.00"));
             Assert.False(AiExport.IsDateFormat("0.0%"));
@@ -251,6 +252,63 @@ namespace Chexcel.Tests
             Assert.Equal("'A1'", AiExport.SheetRef("A1"));
             var text = Export(Sheet("My Sheet", new Dictionary<string, object> { ["A1"] = 0.0, ["B1"] = "=1/A1" }, new Dictionary<string, object> { ["B1"] = -2146826281 }));
             Assert.Contains("'My Sheet'!B1 (=1/A1): #DIV/0! in B1", text);
+        }
+
+        [Fact]
+        public void A_block_copied_over_rows_is_listed_one_row_at_a_time()
+        {
+            var cells = Merge(new Dictionary<string, object> { ["A2"] = "Revenue", ["A3"] = "Costs" },
+                              Row(1, "B", 4, c => 1.0), Row(2, "B", 4, c => $"={c}1*2"), Row(3, "B", 4, c => $"={c}2*2"));
+            var text = Export(Sheet("S", cells));
+            Assert.Contains("B2:E2 (4 cells): =B1*2", text);
+            Assert.Contains("B3:E3 (4 cells): =B2*2", text);
+            Assert.True(text.IndexOf("A3: \"Costs\"", StringComparison.Ordinal) < text.IndexOf("B3:E3", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Long_rows_give_total_and_where_the_non_zero_values_are()
+        {
+            var cells = Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"={c}1*0"));
+            var vals = new Dictionary<string, object>();
+            foreach (var k in cells.Keys.Where(k => k.EndsWith("2"))) vals[k] = 0.0;
+            vals["E2"] = 5.0; vals["H2"] = 3.0;
+            var text = Export(Sheet("S", cells, vals));
+            Assert.Contains("(total 8, min 0, max 5; non-zero from E2 to H2)", text);
+            var zeros = Export(Sheet("S", Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"={c}1*0"))));
+            Assert.Contains("→ all 20 are 0", zeros);
+        }
+
+        [Fact]
+        public void A_row_of_typed_in_values_is_one_line()
+        {
+            var cells = new Dictionary<string, object> { ["A1"] = "Month", ["B1"] = 1.0, ["C1"] = 2.0, ["D1"] = 3.0, ["E1"] = "x" };
+            var text = Export(Sheet("S", cells));
+            Assert.Contains("A1:E1: A1 \"Month\" | B1 1 | C1 2 | D1 3 | E1 \"x\"", text);
+        }
+
+        [Fact]
+        public void Only_number_formats_that_change_the_meaning_are_shown()
+        {
+            Assert.Equal("0.0%", AiExport.FormatNote("0.0%"));
+            Assert.Null(AiExport.FormatNote("_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)"));
+            Assert.Null(AiExport.FormatNote("0_);(0);\"–\"_)"));
+            Assert.Null(AiExport.FormatNote("dd-mmm-yy"));
+            Assert.Equal("\"FY\"0", AiExport.FormatNote("\"FY\"0"));
+            Assert.Equal("#,##0,", AiExport.FormatNote("#,##0,"));
+            Assert.Equal("£#,##0", AiExport.FormatNote("£#,##0"));
+            Assert.Equal("\"ERROR\";\"ERROR\";\"OK\"", AiExport.FormatNote("[Red]\"ERROR\";[Red]\"ERROR\";\"OK\""));
+            Assert.Equal("0.0x", AiExport.FormatNote("0.0x"));
+        }
+
+        [Fact]
+        public void Unused_numbers_down_a_column_are_one_note()
+        {
+            var cells = new Dictionary<string, object>();
+            for (int r = 1; r <= 5; r++) cells["A" + r] = (double)r;
+            var s = Sheet("U", cells);
+            s.IsReferenced = (r, c) => false;
+            var text = Export(s);
+            Assert.Contains("U!A1:A5: 5 numbers", text);
         }
 
         [Fact]

@@ -32,6 +32,12 @@ namespace Chexcel.Export
             var wb = App.ActiveWorkbook;
             if (wb == null) { App.StatusBar = "Chexcel: open a workbook first."; return; }
             string book = wb.Name, sheet = (App.ActiveSheet as Excel.Worksheet)?.Name;
+            // Test runs (a dev Excel started with this variable set) export with the default options, no dialog.
+            if (Environment.GetEnvironmentVariable("CHEXCEL_AIEXPORT_NODIALOG") == "1")
+            {
+                Run(book, null, new AiExportOptions());
+                return;
+            }
             var owner = Navigator.ActiveWindowHwnd();
             UiThread.Post(() => AiExportWindow.Open(owner, book, sheet));
         }
@@ -62,6 +68,7 @@ namespace Chexcel.Export
             Log.Info($"Export for AI: {path}, {text.Length:N0} chars, ~{tokens:N0} tokens, {sw.ElapsedMilliseconds} ms");
             App.StatusBar = false;
 
+            if (Environment.GetEnvironmentVariable("CHEXCEL_AIEXPORT_NODIALOG") == "1") return;
             try { Process.Start("explorer.exe", $"/select,\"{path}\""); } catch (Exception ex) { Log.Error("Show export in folder", ex); }
             var excel = Navigator.ActiveWindowHwnd();
             string msg = $"Saved {Path.GetFileName(path)} (about {tokens:N0} tokens).";
