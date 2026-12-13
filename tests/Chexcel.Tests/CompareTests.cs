@@ -46,6 +46,86 @@ namespace Chexcel.Tests
         }
 
         [Fact]
+        public void A_row_cut_and_inserted_elsewhere_is_one_move()
+        {
+            var a = Sheet(R("Rev", "10"), R("Insurance", "4"), R("Cost", "5"), R("Rates", "2"), R("Tax", "1"));
+            var b = Sheet(R("Rev", "10"), R("Cost", "5"), R("Rates", "2"), R("Insurance", "4"), R("Tax", "1"));
+            var d = SheetDiff.Compare(a, b);
+            Assert.Single(d);
+            Assert.Equal(DiffKind.RowMoved, d[0].Kind);
+            Assert.Equal(2, d[0].RowA);
+            Assert.Equal(4, d[0].RowB);
+        }
+
+        [Fact]
+        public void A_formula_edited_on_a_moved_row_also_shows_in_the_original_rows()
+        {
+            // Row 2 inserted; the formula in row 3 (was row 2) now points two rows up instead of one.
+            var a = Sheet(R("Rev", "10"), R("Cost", "=R[-1]C*2"));
+            var b = Sheet(R("Rev", "10"), R("New", "3"), R("Cost", "=R[-1]C*2"));
+            var d = SheetDiff.Compare(a, b);
+            var f = d.Single(x => x.Kind == DiffKind.FormulaChanged);
+            Assert.Equal("=R[-1]C*2", f.Before);
+            Assert.Equal("=R[-1]C*2", f.After);              // as written in the revised sheet: looks the same
+            Assert.Null(f.AfterAsOriginal);                  // it points at the inserted row, which the original lacks
+        }
+
+        [Fact]
+        public void A_formula_edited_below_an_inserted_row_shows_the_edit_in_the_original_rows()
+        {
+            // Row 2 inserted; the Cost formula (row 3, was row 2) still points at Rev, now times 3 instead of 2.
+            var a = Sheet(R("Rev", "10"), R("Cost", "=R[-1]C*2"), R("Tax", "4"));
+            var b = Sheet(R("Rev", "10"), R("New", "3"), R("Cost", "=R[-2]C*3"), R("Tax", "4"));
+            var f = SheetDiff.Compare(a, b).Single(x => x.Kind == DiffKind.FormulaChanged);
+            Assert.Equal("=R[-2]C*3", f.After);
+            Assert.Equal("=R[-1]C*3", f.AfterAsOriginal);   // same reference as before: only the *3 changed
+        }
+
+        [Fact]
+        public void Names_that_only_moved_with_their_rows_are_not_changes()
+        {
+            var a = new System.Collections.Generic.Dictionary<string, string> { ["Rate"] = "=Inputs!R5C5", ["Fee"] = "=Inputs!R6C5", ["Old"] = "=Inputs!R7C5" };
+            var b = new System.Collections.Generic.Dictionary<string, string> { ["Rate"] = "=Inputs!R6C5", ["Fee"] = "=Inputs!#REF!", ["New"] = "=Inputs!R9C5" };
+            // A row was inserted at 5 on Inputs: revised row r is original row r - 1 from row 6 on.
+            var list = SheetDiff.CompareNames(a, b, (sheet, row) => sheet == "Inputs" && row >= 6 ? row - 1 : row);
+            Assert.DoesNotContain(list, x => x.Name == "Rate");
+            Assert.Contains(list, x => x.Name == "Fee" && x.B == "=Inputs!#REF!");
+            Assert.Contains(list, x => x.Name == "Old" && x.B == null);
+            Assert.Contains(list, x => x.Name == "New" && x.A == null);
+        }
+
+        [Fact]
+        public void A_formula_edited_on_a_row_that_moved_is_given_at_the_original_cell()
+        {
+            // Row 1 inserted above everything: Cost moves from row 2 to 3, and *2 became *3.
+            var a = Sheet(R("Rev", "10"), R("Cost", "=R[-1]C*2"));
+            var b = Sheet(R("New", "3"), R("Rev", "10"), R("Cost", "=R[-1]C*3"));
+            var f = SheetDiff.Compare(a, b).Single(x => x.Kind == DiffKind.FormulaChanged);
+            Assert.Equal(2, f.RowA);
+            Assert.Equal(3, f.RowB);
+            Assert.Equal("=R[-1]C*3", f.AfterAsOriginal);   // shown at row 2, so its A1 form lines up with Before
+        }
+
+        [Fact]
+        public void Names_that_only_moved_with_an_inserted_column_are_not_changes()
+        {
+            var a = new System.Collections.Generic.Dictionary<string, string> { ["Count"] = "=Inputs!R4C19" };
+            var b = new System.Collections.Generic.Dictionary<string, string> { ["Count"] = "=Inputs!R4C20" };
+            var list = SheetDiff.CompareNames(a, b, (s, r) => r, (s, c) => s == "Inputs" && c >= 9 ? c - 1 : c);
+            Assert.Empty(list);
+        }
+
+        [Fact]
+        public void Summary_counts_read_as_English()
+        {
+            Assert.Equal("1 formula changed", SheetDiff.Describe(DiffKind.FormulaChanged, 1));
+            Assert.Equal("242 formulas changed", SheetDiff.Describe(DiffKind.FormulaChanged, 242));
+            Assert.Equal("3,205 results changed", SheetDiff.Describe(DiffKind.ResultChanged, 3205));
+            Assert.Equal("2 rows inserted", SheetDiff.Describe(DiffKind.RowInserted, 2));
+            Assert.Equal("4 added", SheetDiff.Describe(DiffKind.Added, 4));
+        }
+
+        [Fact]
         public void DeletedRowDetected()
         {
             var a = Sheet(R("Rev", "10"), R("Opex", "3"), R("Cost", "5"));

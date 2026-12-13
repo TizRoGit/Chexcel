@@ -10,6 +10,7 @@ namespace Chexcel.Compare
     {
         RowInserted,     // row only in B
         RowDeleted,      // row only in A
+        RowMoved,        // the same row, at another position
         ColumnInserted,  // column only in B
         ColumnDeleted,   // column only in A
         FormulaChanged,  // both formulas, different R1C1 form
@@ -19,6 +20,7 @@ namespace Chexcel.Compare
         Added,           // empty in A, content in B
         Removed,         // content in A, empty in B
         ResultChanged,   // same formula, different result
+        NameChanged,     // a defined name refers to something else (or was added / removed)
     }
 
     /// <summary>One sheet's content: per cell the R1C1 formula (or null) and the value.</summary>
@@ -43,11 +45,16 @@ namespace Chexcel.Compare
         public int Col1, Col2;          // sheet columns (of B, or of A for deleted rows and columns)
         public int ColOffsetA;          // original column minus revised column (when columns were inserted or deleted)
         public string Before, After;    // first cell of the run
+        /// <summary>
+        /// For a changed formula whose cell or references moved: the revised formula in the original's numbering (R1C1),
+        /// to be shown at the original cell (RowA, ColA1), so it lines up with Before reference by reference.
+        /// </summary>
+        public string AfterAsOriginal;
         public int Cells => Col2 - Col1 + 1;
         public int ColA1 => Col1 + ColOffsetA;
         public int ColA2 => Col2 + ColOffsetA;
         public bool IsColumn => Kind == DiffKind.ColumnInserted || Kind == DiffKind.ColumnDeleted;
-        public bool IsRow => Kind == DiffKind.RowInserted || Kind == DiffKind.RowDeleted;
+        public bool IsRow => Kind == DiffKind.RowInserted || Kind == DiffKind.RowDeleted || Kind == DiffKind.RowMoved;
     }
 
     /// <summary>
@@ -102,8 +109,16 @@ namespace Chexcel.Compare
                 if (inserted) runCol.After = ColumnText(side, col); else runCol.Before = ColumnText(side, col);
                 diffs.Add(runCol);
             }
+            foreach (var (ia, ib) in ctx.Moves)
+                diffs.Add(new CellDiff { Kind = DiffKind.RowMoved, RowA = r0 + ia, RowB = r0 + ib, Col1 = c0, Col2 = c1,
+                                         Before = FirstText(a, r0 + ia, c0, c1), After = FirstText(b, r0 + ib, c0, c1) });
+            var movedA = new HashSet<int>(ctx.Moves.Select(p => p.A));
+            var movedB = new HashSet<int>(ctx.Moves.Select(p => p.B));
+            // Revised rows with no original (inserted): a formula pointing at one has no form in the original's rows.
+            var insertedB = new HashSet<int>(ctx.Pairs.Where(p => p.A < 0 && !movedB.Contains(p.B)).Select(p => r0 + p.B));
             foreach (var (ia, ib) in ctx.Pairs)
             {
+                if (ia >= 0 && movedA.Contains(ia) || ib >= 0 && movedB.Contains(ib)) continue;
                 if (ia < 0)
                 {
                     if (!RowEmpty(b, r0 + ib, c0, c1))
@@ -117,7 +132,7 @@ namespace Chexcel.Compare
                     continue;
                 }
                 if (ia == ib && ctx.ExactA[ia] == ctx.ExactB[ib] && !ctx.Shifted && (!includeResults || ValuesEqualRow(a, b, r0 + ia, r0 + ib, c0, c1))) continue;
-                CompareRow(a, b, r0 + ia, r0 + ib, c0, ctx.ColPairs, includeResults, resolve, resolveCol, diffs);
+                CompareRow(a, b, r0 + ia, r0 + ib, c0, ctx.ColPairs, includeResults, resolve, resolveCol, diffs, insertedB);
             }
             return diffs;
         }
@@ -157,6 +172,8 @@ namespace Chexcel.Compare
             public Dictionary<int, int> ColMap;   // revised column → original column
             public bool ColShifted;
             public HashSet<int> KeptA, KeptB;     // columns present on both sides (null: all)
+            public long[] ShapeA, ShapeB;         // row signatures used for the alignment
+            public List<(int A, int B)> Moves = new List<(int A, int B)>();   // rows deleted in one place, inserted in another
         }
 
         private static Context Prepare(SheetContent a, SheetContent b)
@@ -171,7 +188,9 @@ namespace Chexcel.Compare
             // column map (inserted columns would otherwise make every row look different).
             AlignColumns(a, b, ctx);
             AlignRows(a, b, ctx);
+            FindMoves(ctx);
             ctx.Map = new Dictionary<int, int>();
+            foreach (var (ia, ib) in ctx.Moves) ctx.Map[ctx.R0 + ib] = ctx.R0 + ia;
             ctx.Shifted = ctx.ColShifted;
             foreach (var (ia, ib) in ctx.Pairs)
             {
@@ -181,6 +200,20 @@ namespace Chexcel.Compare
             }
             // Rows outside both used ranges map to themselves, shifted by the net insertions above them.
             return ctx;
+        }
+
+        /// <summary>
+        /// A deleted row and an inserted row with the same content (formulas compared without row numbers) are one
+        /// row that moved; only when that content is unique among both the deleted and the inserted rows.
+        /// </summary>
+        private static void FindMoves(Context ctx)
+        {
+            var del = ctx.Pairs.Where(p => p.B < 0 && !IsBlankSig(ctx.ShapeA[p.A])).Select(p => p.A).ToList();
+            var ins = ctx.Pairs.Where(p => p.A < 0 && !IsBlankSig(ctx.ShapeB[p.B])).Select(p => p.B).ToList();
+            if (del.Count == 0 || ins.Count == 0) return;
+            var delBy = del.GroupBy(i => ctx.ShapeA[i]).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First());
+            foreach (var g in ins.GroupBy(j => ctx.ShapeB[j]).Where(g => g.Count() == 1))
+                if (delBy.TryGetValue(g.Key, out var ia)) ctx.Moves.Add((ia, g.First()));
         }
 
         private static void AlignRows(SheetContent a, SheetContent b, Context ctx)
@@ -213,6 +246,7 @@ namespace Chexcel.Compare
                 return same;
             };
             ctx.Pairs = Align(nA, nB, (i, j) => shapeA[i] == shapeB[j], i => IsBlankSig(shapeA[i]), similarity, cols);
+            ctx.ShapeA = shapeA; ctx.ShapeB = shapeB;
         }
 
         /// <summary>A cell's content for similarity: formula shape (no row / column numbers) or value; null when blank.</summary>
@@ -468,7 +502,8 @@ namespace Chexcel.Compare
         }
 
         private static void CompareRow(SheetContent a, SheetContent b, int rowA, int rowB, int c0, List<(int A, int B)> cols, bool includeResults,
-                                       Func<string, int, int?> resolve, Func<string, int, int?> resolveCol, List<CellDiff> diffs)
+                                       Func<string, int, int?> resolve, Func<string, int, int?> resolveCol, List<CellDiff> diffs,
+                                       HashSet<int> insertedB = null)
         {
             CellDiff open = null;
             string openFa = null, openFbN = null;
@@ -507,10 +542,20 @@ namespace Chexcel.Compare
                 }
                 open = null;
                 if (kind == null) continue;
-                open = new CellDiff { Kind = kind.Value, RowA = rowA, RowB = rowB, Col1 = c, Col2 = c, ColOffsetA = ca - c, Before = before, After = after };
+                open = new CellDiff { Kind = kind.Value, RowA = rowA, RowB = rowB, Col1 = c, Col2 = c, ColOffsetA = ca - c, Before = before, After = after,
+                                      AfterAsOriginal = kind == DiffKind.FormulaChanged && (fbN != fb || rowA != rowB || ca != c) && !PointsInto(fb, rowB, insertedB) ? fbN : null };
                 openFa = fa; openFbN = fbN;
                 diffs.Add(open);
             }
+        }
+
+        /// <summary>True when the formula refers (on its own sheet) to one of the given rows.</summary>
+        private static bool PointsInto(string f, int row, HashSet<int> rows)
+        {
+            if (rows == null || rows.Count == 0) return false;
+            bool hit = false;
+            Translate(f, row, (sheet, r) => { if (sheet == null && rows.Contains(r)) hit = true; return r; });
+            return hit;
         }
 
         /// <summary>LCS alignment; returns (indexA or -1, indexB or -1) in sheet order. Unmatched rows inside a gap are paired positionally.</summary>
@@ -707,6 +752,7 @@ namespace Chexcel.Compare
             {
                 case DiffKind.RowInserted: return "Row inserted";
                 case DiffKind.RowDeleted: return "Row deleted";
+                case DiffKind.RowMoved: return "Row moved";
                 case DiffKind.ColumnInserted: return "Column inserted";
                 case DiffKind.ColumnDeleted: return "Column deleted";
                 case DiffKind.FormulaChanged: return "Formula changed";
@@ -716,8 +762,43 @@ namespace Chexcel.Compare
                 case DiffKind.Added: return "Added";
                 case DiffKind.Removed: return "Removed";
                 case DiffKind.ResultChanged: return "Result changed";
+                case DiffKind.NameChanged: return "Name changed";
                 default: return k.ToString();
             }
+        }
+
+        /// <summary>"1 formula changed", "242 formulas changed".</summary>
+        public static string Describe(DiffKind k, int count)
+        {
+            string s = Describe(k).ToLowerInvariant();
+            if (count != 1)
+            {
+                int sp = s.IndexOf(' ');
+                string first = sp < 0 ? s : s.Substring(0, sp);
+                if (first != "added" && first != "removed" && !first.EndsWith("s")) s = first + "s" + (sp < 0 ? "" : s.Substring(sp));
+            }
+            return $"{count:N0} {s}";
+        }
+
+        /// <summary>
+        /// Defined names that differ: (name, original refers-to or null, revised refers-to or null). Revised references
+        /// are first mapped into the original's rows, so a name that only moved with its rows is not a change.
+        /// </summary>
+        public static List<(string Name, string A, string B)> CompareNames(IDictionary<string, string> a, IDictionary<string, string> b,
+                                                                             Func<string, int, int?> otherSheetRows,
+                                                                             Func<string, int, int?> otherSheetCols = null)
+        {
+            var list = new List<(string, string, string)>();
+            foreach (var kv in a.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!b.TryGetValue(kv.Key, out var fb)) { list.Add((kv.Key, kv.Value, null)); continue; }
+                string mapped = otherSheetRows == null ? fb : Translate(fb, 1, (sheet, row) => sheet == null ? row : otherSheetRows(sheet, row));
+                if (otherSheetCols != null) mapped = TranslateCols(mapped, 1, (sheet, col) => sheet == null ? col : otherSheetCols(sheet, col));
+                if (!string.Equals(kv.Value, mapped, StringComparison.OrdinalIgnoreCase)) list.Add((kv.Key, kv.Value, fb));
+            }
+            foreach (var kv in b.Where(k => !a.ContainsKey(k.Key)).OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                list.Add((kv.Key, null, kv.Value));
+            return list;
         }
     }
 }

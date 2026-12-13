@@ -32,6 +32,8 @@ namespace Chexcel.Compare
         internal sealed class Line
         {
             public DiffKind Kind;
+            /// <summary>The change as listed (e.g. "Result → error"); the kind's description when null.</summary>
+            public string Change;
             public string Revised, Original, Label, Before, After;
             public int Row, Col;   // for sorting
         }
@@ -42,9 +44,9 @@ namespace Chexcel.Compare
         // Summary columns, in order.
         private static readonly DiffKind[] Kinds =
         {
-            DiffKind.RowInserted, DiffKind.RowDeleted, DiffKind.ColumnInserted, DiffKind.ColumnDeleted,
+            DiffKind.RowInserted, DiffKind.RowDeleted, DiffKind.RowMoved, DiffKind.ColumnInserted, DiffKind.ColumnDeleted,
             DiffKind.FormulaChanged, DiffKind.FormulaToValue, DiffKind.ValueToFormula, DiffKind.InputChanged,
-            DiffKind.Added, DiffKind.Removed, DiffKind.ResultChanged,
+            DiffKind.Added, DiffKind.Removed, DiffKind.NameChanged, DiffKind.ResultChanged,
         };
 
         private static string Heading(DiffKind k)
@@ -53,6 +55,8 @@ namespace Chexcel.Compare
             {
                 case DiffKind.RowInserted: return "Rows inserted";
                 case DiffKind.RowDeleted: return "Rows deleted";
+                case DiffKind.RowMoved: return "Rows moved";
+                case DiffKind.NameChanged: return "Names changed";
                 case DiffKind.ColumnInserted: return "Columns inserted";
                 case DiffKind.ColumnDeleted: return "Columns deleted";
                 case DiffKind.FormulaChanged: return "Formulas changed";
@@ -187,7 +191,7 @@ namespace Chexcel.Compare
             {
                 var l = lines[i];
                 int r = head + 1 + i;
-                arr[r, 1] = SheetDiff.Describe(l.Kind);
+                arr[r, 1] = l.Change ?? SheetDiff.Describe(l.Kind);
                 arr[r, 2] = Text(l.Revised);
                 arr[r, 3] = Text(l.Original);
                 arr[r, 4] = Text(l.Label);
@@ -208,6 +212,8 @@ namespace Chexcel.Compare
                 Shade(kinds, DiffKind.RowInserted, Rgb(0xE2, 0xEF, 0xDA));
                 Shade(kinds, DiffKind.ColumnInserted, Rgb(0xE2, 0xEF, 0xDA));
                 Shade(kinds, DiffKind.RowDeleted, Rgb(0xFC, 0xE4, 0xD6));
+                Shade(kinds, DiffKind.RowMoved, Rgb(0xE2, 0xEF, 0xDA));
+                ShadeText(kinds, "Result → error", Rgb(0xFF, 0xC7, 0xCE));
                 Shade(kinds, DiffKind.ColumnDeleted, Rgb(0xFC, 0xE4, 0xD6));
                 Shade(kinds, DiffKind.FormulaChanged, Rgb(0xFF, 0xF2, 0xCC));
                 Shade(kinds, DiffKind.FormulaToValue, Rgb(0xFF, 0xC7, 0xCE));
@@ -228,12 +234,14 @@ namespace Chexcel.Compare
             app.ActiveWindow.DisplayGridlines = false;
         }
 
-        private static void Shade(Excel.Range r, DiffKind k, int color)
+        private static void Shade(Excel.Range r, DiffKind k, int color) => ShadeText(r, SheetDiff.Describe(k), color);
+
+        private static void ShadeText(Excel.Range r, string text, int color)
         {
             try
             {
                 var fc = (Excel.FormatCondition)r.FormatConditions.Add(Excel.XlFormatConditionType.xlCellValue,
-                    Excel.XlFormatConditionOperator.xlEqual, "=\"" + SheetDiff.Describe(k) + "\"");
+                    Excel.XlFormatConditionOperator.xlEqual, "=\"" + text + "\"");
                 fc.Interior.Color = color;
             }
             catch (Exception ex) { Log.Error("Comparison report: format", ex); }

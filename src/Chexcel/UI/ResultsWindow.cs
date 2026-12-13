@@ -26,6 +26,8 @@ namespace Chexcel.UI
         public object Tag { get; set; }
         /// <summary>Emphasised row (bold).</summary>
         public bool Strong { get; set; }
+        /// <summary>A result that became an error (listed before other result changes).</summary>
+        public bool NewError { get; set; }
         public FontWeight Weight => Strong ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
@@ -84,6 +86,20 @@ namespace Chexcel.UI
 
         public static void Show(IntPtr excelHwnd, ResultSpec spec)
         {
+            // Test runs: the list as tab-separated text in that folder (<key>.tsv), no window.
+            var dumpDir = Environment.GetEnvironmentVariable("CHEXCEL_RESULTS_DUMP");
+            if (!string.IsNullOrEmpty(dumpDir))
+            {
+                try
+                {
+                    var lines = new List<string> { spec.Title ?? "", spec.Subtitle ?? "", string.Join("\t", spec.Columns ?? new string[0]) };
+                    foreach (var r in spec.Rows ?? new List<ResultRow>())
+                        lines.Add(string.Join("\t", (r.Cells ?? new string[0]).Select(c => (c ?? "").Replace("\t", " ").Replace("\r", "").Replace("\n", " "))));
+                    System.IO.File.WriteAllLines(System.IO.Path.Combine(dumpDir, (spec.Key ?? spec.Title ?? "results") + ".tsv"), lines, new System.Text.UTF8Encoding(false));
+                }
+                catch (Exception ex) { Infrastructure.Log.Error("Results dump", ex); }
+                return;
+            }
             if (spec.Key != null && Open.TryGetValue(spec.Key, out var old)) old.Close();
             var w = new ResultsWindow(spec);
             Companion.Attach(w, excelHwnd);

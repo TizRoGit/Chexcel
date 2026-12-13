@@ -60,6 +60,12 @@ namespace Chexcel.Compare
                 defaults = (other.Name, other.Sheets.Contains(activeSheet) ? activeSheet : null, active, other.Sheets.Contains(activeSheet) ? activeSheet : null);
             else
                 defaults = (active, SameBookOriginal(activeSheets, activeSheet), active, activeSheet);
+            // Test runs: compare the other open workbook (original) with the active one (revised), all sheets, no dialog.
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CHEXCEL_COMPARE_DUMP")) && other != null)
+            {
+                Run(other.Name, null, active, null, true);
+                return;
+            }
             var owner = new IntPtr(App.Hwnd);
             UiThread.Post(() => CompareWindow.Open(owner, books, defaults));
         }
@@ -142,30 +148,77 @@ namespace Chexcel.Compare
                         addrA = d.RowA > 0 ? Address(d.RowA, d.ColA1, d.ColA2) : "";
                         label = d.RowB > 0 ? RowLabel(b, d.RowB) : RowLabel(a, d.RowA);
                     }
-                    string before = d.IsColumn ? "" : Clean(ToA1(d.Before, d.RowA, d.ColA1), bookA, bookB);
-                    string after = d.IsColumn ? "" : Clean(ToA1(d.After, d.RowB, d.Col1), bookA, bookB);
+                    string before = d.IsColumn ? "" : Shown(Clean(ToA1(d.Before, d.RowA, d.ColA1), bookA, bookB));
+                    string after = d.IsColumn ? "" : Shown(Clean(ToA1(d.After, d.RowB, d.Col1), bookA, bookB));
+                    // Rows moved: the revised formula again in the original's row numbers, so only the real edit differs.
+                    if (d.AfterAsOriginal != null)
+                    {
+                        string asA = Clean(ToA1(d.AfterAsOriginal, d.RowA, d.ColA1), bookA, bookB);
+                        if (asA != after) after += "   (in the original's rows: " + asA + ")";
+                    }
+                    string change = SheetDiff.Describe(d.Kind);
+                    if (d.Kind == DiffKind.ResultChanged && IsError(after) && !IsError(before)) change = "Result → error";
+                    if (d.Kind == DiffKind.RowMoved) { label = RowLabel(b, d.RowB); before = ""; after = ""; }
                     rows.Add(new ResultRow
                     {
-                        Cells = new string[] { sb, SheetDiff.Describe(d.Kind), addrB, addrA, label, before, after },
+                        Cells = new string[] { sb, change, addrB, addrA, label, before, after },
                         Target = addrB.Length > 0 ? new NavTarget { Workbook = bookB, Sheet = sb, Address = addrB } : null,
                         Target2 = addrA.Length > 0 ? new NavTarget { Workbook = bookA, Sheet = sa, Address = addrA } : null,
                         Strong = d.Kind != DiffKind.ResultChanged,
+                        NewError = change == "Result → error",
                     });
                     part.Lines.Add(new CompareReport.Line
                     {
-                        Kind = d.Kind, Revised = addrB, Original = addrA, Label = label, Before = before, After = after,
+                        Kind = d.Kind, Change = change, Revised = addrB, Original = addrA, Label = label, Before = before, After = after,
                         Row = d.IsColumn ? 0 : d.RowB > 0 ? d.RowB : d.RowA, Col = d.Col1,
                     });
                 }
             }
+            if (sheetA == null)
+            {
+                var names = SheetDiff.CompareNames(Names(wbA), Names(wbB), (sheet, row) => maps.TryGetValue(sheet, out var m) ? SheetDiff.MapRow(m, row) : row,
+                                                   otherCols);
+                if (names.Count > 0)
+                {
+                    var part = new CompareReport.SheetPart { SheetA = "Defined names", SheetB = "Defined names" };
+                    report.Sheets.Add(part);
+                    foreach (var (name, fa, fb) in names)
+                    {
+                        string change = fa == null ? "Name added" : fb == null ? "Name removed" : "Name changed";
+                        string before = fa == null ? "" : Clean(ToA1(fa, 1, 1), bookA, bookB), after = fb == null ? "" : Clean(ToA1(fb, 1, 1), bookA, bookB);
+                        counts[DiffKind.NameChanged] = (counts.TryGetValue(DiffKind.NameChanged, out var c) ? c : 0) + 1;
+                        part.Counts[DiffKind.NameChanged] = part.Count(DiffKind.NameChanged) + 1;
+                        rows.Add(new ResultRow { Cells = new string[] { "(names)", change, name, name, "", before, after }, Strong = true });
+                        part.Lines.Add(new CompareReport.Line { Kind = DiffKind.NameChanged, Change = change, Revised = name, Original = name, Before = before, After = after });
+                    }
+                }
+            }
             App.StatusBar = false;
-            // Structural, formula and input changes first; result-only changes (consequences) after them.
-            rows = rows.OrderByDescending(r => r.Strong).ToList();
+            // Structural, formula and input changes first; then results that became errors; then other result changes.
+            rows = rows.OrderByDescending(r => r.Strong).ThenByDescending(r => r.NewError).ToList();
 
             string summary = counts.Count == 0 && rows.Count == 0
                 ? "No differences"
-                : string.Join(", ", counts.OrderBy(k => k.Key).Select(k => $"{k.Value:N0} {SheetDiff.Describe(k.Key).ToLowerInvariant()}"));
+                : string.Join(", ", counts.OrderBy(k => k.Key).Select(k => SheetDiff.Describe(k.Key, k.Value)));
             string what = sheetA != null ? $"{bookA} › {sheetA}  vs  {bookB} › {sheetB}" : $"{bookA}  vs  {bookB} (all sheets)";
+            var dump = Environment.GetEnvironmentVariable("CHEXCEL_COMPARE_DUMP");
+            if (!string.IsNullOrEmpty(dump))
+            {
+                // Test runs: what the window would list, as tab-separated text, then the report workbook.
+                var lines = new List<string> { $"{what}. {summary}.", string.Join("\t", "Sheet", "Change", "Revised", "Original", "Row label", "Before", "After") };
+                lines.AddRange(rows.Select(r => string.Join("\t", r.Cells.Select(c => (c ?? "").Replace("\t", " ").Replace("\n", " ")))));
+                System.IO.File.WriteAllLines(dump, lines, new System.Text.UTF8Encoding(false));
+                try
+                {
+                    report.Write(App);
+                    App.DisplayAlerts = false;
+                    App.ActiveWorkbook.SaveAs(System.IO.Path.ChangeExtension(dump, ".xlsx"), Excel.XlFileFormat.xlOpenXMLWorkbook);
+                    App.DisplayAlerts = true;
+                }
+                catch (Exception ex) { Log.Error("Compare dump report", ex); }
+                Log.Info($"Compare dump: {dump}, {rows.Count:N0} rows, {sw.ElapsedMilliseconds} ms");
+                return;
+            }
             var owner = new IntPtr(App.Hwnd);
             var spec = new ResultSpec
             {
@@ -190,6 +243,30 @@ namespace Chexcel.Compare
             };
             UiThread.Post(() => ResultsWindow.Show(owner, spec));
         }
+
+        /// <summary>Defined names (not Excel's internal ones) with what they refer to, in R1C1.</summary>
+        private static Dictionary<string, string> Names(Excel.Workbook wb)
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (Excel.Name n in wb.Names)
+                {
+                    string name = n.Name;
+                    if (name.Contains("_xlfn.") || name.Contains("_xlpm.") || name.Contains("_FilterDatabase")) continue;
+                    try { d[name] = (string)n.RefersToR1C1; } catch { }
+                }
+            }
+            catch (Exception ex) { Log.Error("Compare names", ex); }
+            return d;
+        }
+
+        private static bool IsError(string s) => !string.IsNullOrEmpty(s) && s[0] == '#' && s.EndsWith("!", StringComparison.Ordinal) || s == "#N/A" || s == "#NAME?";
+
+        /// <summary>Numbers to 10 significant digits (the raw 15 read as noise); anything else as it is.</summary>
+        private static string Shown(string s) =>
+            double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && !s.StartsWith("=")
+                ? d.ToString("G10", System.Globalization.CultureInfo.InvariantCulture) : s;
 
         private static ResultRow SheetRow(string sheet, string what, NavTarget t) =>
             new ResultRow { Cells = new string[] { sheet, what, "", "", "", "", "" }, Target = t, Strong = true };
