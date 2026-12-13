@@ -139,6 +139,103 @@ namespace Chexcel.Audit
             return Explorer.ValueFormatter.Format(value);
         }
 
+        // ===================== comments and notes =====================
+
+        /// <summary>
+        /// Every threaded comment (with its replies) and note in the active workbook, in sheet order, with author, date and
+        /// row label. Selecting a row goes to the cell.
+        /// </summary>
+        public static void CommentsList()
+        {
+            var wb = App.ActiveWorkbook;
+            if (wb == null) return;
+            var items = new List<(int Sheet, int Row, int Col, ResultRow R, bool Thread, bool Resolved, string Author)>();
+            int sheetNo = 0;
+            foreach (Excel.Worksheet ws in wb.Worksheets)
+            {
+                sheetNo++;
+                var threaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var t in Editing.Comments.Threads(ws))
+                {
+                    try
+                    {
+                        var cell = (Excel.Range)t.Parent;
+                        string address = cell.Address[false, false];
+                        threaded.Add(address);
+                        string author = Safe(() => (string)t.Author.Name);
+                        bool resolved = Safe(() => (bool)t.Resolved);
+                        var replies = new List<string>();
+                        int count = Safe(() => (int)t.Replies.Count);
+                        for (int i = 1; i <= count; i++)
+                        {
+                            var rep = t.Replies.Item(i);
+                            replies.Add($"{Safe(() => (string)rep.Author.Name)}: {Flat(Safe(() => (string)rep.Text))}");
+                        }
+                        string text = Flat(Safe(() => (string)t.Text)) + (replies.Count > 0 ? "  ↳ " + string.Join("  ↳ ", replies) : "");
+                        string date = Safe(() => ((DateTime)t.Date).ToString("dd-MMM-yy HH:mm", CultureInfo.InvariantCulture));
+                        var row = new ResultRow
+                        {
+                            Cells = new[] { ws.Name, address, author, text, replies.Count == 0 ? "" : replies.Count.ToString(), resolved ? "Resolved" : "Comment", date, SheetLabels.RowLabel(ws, cell.Row, cell.Column) },
+                            Target = new NavTarget { Workbook = wb.Name, Sheet = ws.Name, Address = address },
+                            Strong = !resolved,
+                        };
+                        items.Add((sheetNo, cell.Row, cell.Column, row, true, resolved, author));
+                    }
+                    catch (Exception ex) { Log.Error("Reading a comment on " + ws.Name, ex); }
+                }
+                Excel.Comments notes;
+                try { notes = ws.Comments; } catch { continue; }
+                foreach (Excel.Comment n in notes)
+                {
+                    try
+                    {
+                        var cell = (Excel.Range)n.Parent;
+                        string address = cell.Address[false, false];
+                        if (threaded.Contains(address)) continue; // the note Excel keeps behind a threaded comment
+                        string author = Safe(() => n.Author) ?? "";
+                        string text = Safe(() => n.Text()) ?? "";
+                        // Excel starts a note with "Author:" on its own line.
+                        if (author.Length > 0 && text.StartsWith(author + ":", StringComparison.Ordinal)) text = text.Substring(author.Length + 1);
+                        var row = new ResultRow
+                        {
+                            Cells = new[] { ws.Name, address, author, Flat(text), "", "Note", "", SheetLabels.RowLabel(ws, cell.Row, cell.Column) },
+                            Target = new NavTarget { Workbook = wb.Name, Sheet = ws.Name, Address = address },
+                        };
+                        items.Add((sheetNo, cell.Row, cell.Column, row, false, false, author));
+                    }
+                    catch (Exception ex) { Log.Error("Reading a note on " + ws.Name, ex); }
+                }
+            }
+
+            var rows = items.OrderBy(i => i.Sheet).ThenBy(i => i.Row).ThenBy(i => i.Col).Select(i => i.R).ToList();
+            int threads = items.Count(i => i.Thread), open = items.Count(i => i.Thread && !i.Resolved), notesN = items.Count - threads;
+            int sheets = items.Select(i => i.Sheet).Distinct().Count();
+            var parts = new List<string>();
+            if (threads > 0) parts.Add($"{threads:N0} comment{(threads == 1 ? "" : "s")} ({open:N0} open)");
+            if (notesN > 0) parts.Add($"{notesN:N0} note{(notesN == 1 ? "" : "s")}");
+            var byWho = items.GroupBy(i => i.Author.Length == 0 ? "(no author)" : i.Author, StringComparer.OrdinalIgnoreCase)
+                             .OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count():N0}");
+            Show(new ResultSpec
+            {
+                Key = "comments",
+                Title = "Comments and notes",
+                Subtitle = items.Count == 0
+                    ? "No comments or notes in this workbook."
+                    : $"{string.Join(" and ", parts)} on {sheets:N0} sheet{(sheets == 1 ? "" : "s")}. By author: {string.Join(", ", byWho)}. Open comments in bold.",
+                Columns = new[] { "Sheet", "Cell", "Author", "Text", "Replies", "Kind", "Date", "Row label" },
+                Widths = new double[] { 110, 60, 120, 420, 55, 75, 105, 200 },
+                Rows = rows,
+                FollowSelection = true,
+                Actions = new List<ResultAction>
+                {
+                    new ResultAction { Label = "Refresh", NeedsSelection = false, Run = sel => { ExcelAsyncUtil.QueueAsMacro(() => Commands.Safe(CommentsList)); return "Refreshing…"; } },
+                },
+            });
+        }
+
+        private static T Safe<T>(Func<T> get) { try { return get(); } catch { return default(T); } }
+        private static string Flat(string s) => Regex.Replace((s ?? "").Trim(), @"\s*[\r\n]+\s*", " / ");
+
         // ===================== drill down =====================
 
         /// <summary>

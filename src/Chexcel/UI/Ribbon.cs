@@ -39,7 +39,7 @@ namespace Chexcel.UI
             ["macros"] = "ViewVisualBasicCode", ["chart"] = "ChartInsert", ["svg"] = "ExportSavedExports",
             ["settings"] = "AddInManager", ["about"] = "Info", ["tidystyles"] = "StylesPane", ["unhide"] = "WindowUnhide",
             ["rehide"] = "WindowHide", ["gridlines"] = "ViewGridlinesToggleExcel", ["sheetindex"] = "TableOfContentsGallery",
-            ["comments"] = "ReviewDeleteComment", ["watch"] = "WatchWindow",
+            ["comments"] = "ReviewDeleteComment", ["commentslist"] = "ReviewShowAllComments", ["watch"] = "WatchWindow",
             ["find"] = "FindDialog", ["focus"] = "ViewFullScreenView", ["folder"] = "FileOpen", ["copypath"] = "Copy", ["duplicate"] = "FileSaveAs",
         };
 
@@ -92,6 +92,7 @@ namespace Chexcel.UI
                 Button(x, "btnWatchClear", "Clear watches", CommandIds.SuperWatchClear, "cleanup", false, "Remove every watched cell.", menu: true);
                 x.Append("</menu></splitButton>");
                 Button(x, "btnFind", "SuperFind", CommandIds.SuperFind, "find", true, "Find and replace, listing every match with its row label.");
+                Button(x, "btnCommentsList", "Comments", CommandIds.CommentsList, "commentslist", true, "Every comment and note in the workbook, with author and row label; select one to go to it.");
             });
 
             Group(x, "grpFormula", "Formula", () =>

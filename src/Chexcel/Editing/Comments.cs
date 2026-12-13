@@ -81,7 +81,7 @@ namespace Chexcel.Editing
         }
 
         /// <summary>Threaded comments (Excel 365). Late-bound: older Excel versions do not have them.</summary>
-        private static IEnumerable<dynamic> Threads(Excel.Worksheet ws)
+        internal static IEnumerable<dynamic> Threads(Excel.Worksheet ws)
         {
             dynamic all;
             try { all = ((dynamic)ws).CommentsThreaded; }
