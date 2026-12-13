@@ -279,6 +279,17 @@ namespace Chexcel.Tests
         }
 
         [Fact]
+        public void Totals_say_when_error_values_are_left_out()
+        {
+            var cells = Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"=1/{c}1"));
+            var vals = new Dictionary<string, object>();
+            foreach (var k in cells.Keys.Where(k => k.EndsWith("2"))) vals[k] = 1.0;
+            vals["C2"] = -2146826281; vals["D2"] = -2146826281;
+            var text = Export(Sheet("S", cells, vals));
+            Assert.Contains("(of the 18 numbers: total 18, min 1, max 1; 2 #DIV/0!)", text);
+        }
+
+        [Fact]
         public void A_row_of_typed_in_values_is_one_line()
         {
             var cells = new Dictionary<string, object> { ["A1"] = "Month", ["B1"] = 1.0, ["C1"] = 2.0, ["D1"] = 3.0, ["E1"] = "x" };
@@ -310,6 +321,36 @@ namespace Chexcel.Tests
             var text = Export(s);
             Assert.Contains("U!A1:A5: 5 numbers", text);
         }
+
+        [Fact]
+        public void A_short_run_inside_a_copied_row_is_a_break()
+        {
+            var cells = Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"={c}1/1000"));
+            foreach (var c in new[] { "G", "H", "I", "J" }) cells[c + "2"] = $"={c}1";
+            var text = Export(Sheet("S", cells));
+            Assert.Contains("S!G2:J2 (4 cells) hold =G1, but the cells either side share a formula (F2: =F1/1000; K2). In R1C1: =R[-1]C against =R[-1]C/1000.", text);
+        }
+
+        [Fact]
+        public void Values_pasted_over_part_of_a_copied_row_are_a_break()
+        {
+            var cells = Merge(Row(1, "A", 20, c => 1.0), Row(2, "A", 20, c => $"={c}1*2"));
+            foreach (var c in new[] { "E", "F", "G" }) cells[c + "2"] = 2.0;
+            var text = Export(Sheet("S", cells));
+            Assert.Contains("S!E2:G2 (3 cells) hold typed-in values (E2: 2; F2: 2; G2: 2), but the cells either side share a formula (D2: =D1*2; H2).", text);
+        }
+
+        [Fact]
+        public void A_run_at_the_end_of_a_row_or_too_long_is_not_a_break()
+        {
+            var cells = Merge(Row(1, "A", 30, c => 1.0), Row(2, "A", 30, c => $"={c}1/1000"));
+            foreach (var c in new[] { "AC", "AD" }) cells[c + "2"] = $"={c}1*2";        // ends the row: no formula after it
+            for (int k = 3; k <= 17; k++) cells[A1(2, k)] = $"={A1(1, k)}";            // 15 cells: a section, not a slip
+            var text = Export(Sheet("S", cells));
+            Assert.DoesNotContain("share a formula", text);
+        }
+
+        private static string A1(int row, int col) { string s = ""; for (int c = col; c > 0; c = (c - 1) / 26) s = (char)('A' + (c - 1) % 26) + s; return s + row; }
 
         [Fact]
         public void Flags_can_be_left_out()

@@ -125,13 +125,31 @@ namespace Chexcel.Export
                 catch (Exception ex) { Log.Info($"Export for AI: tables on {ws.Name}: {ex.Message}"); }
             }
 
+            // " → value" for a name that refers to one cell, so a name pointing at the wrong cell shows a wrong value.
+            string NameValue(Excel.Name n)
+            {
+                try
+                {
+                    Excel.Range r = n.RefersToRange;
+                    if (r == null || r.CountLarge != 1) return "";
+                    switch (r.Value2)
+                    {
+                        case double v: return " → " + AiExport.Num(v);
+                        case bool b: return b ? " → TRUE" : " → FALSE";
+                        case string t when t.Length > 0: return " → \"" + (t.Length > 60 ? t.Substring(0, 60) + "…" : t) + "\"";
+                        default: return "";
+                    }
+                }
+                catch { return ""; }
+            }
+
             try
             {
                 foreach (Excel.Name n in wb.Names)
                 {
                     string name = n.Name;
                     if (name.Contains("_xlfn.") || name.Contains("_xlpm.") || name.Contains("_FilterDatabase")) continue;
-                    d.Names.Add($"{name} = {n.RefersTo}" + (n.Visible ? "" : " (hidden)"));
+                    d.Names.Add($"{name} = {n.RefersTo}{NameValue(n)}" + (n.Visible ? "" : " (hidden)"));
                     if (d.Names.Count >= 1000) { d.Names.Add("… more names not listed"); break; }
                 }
             }

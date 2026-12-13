@@ -18,6 +18,8 @@ namespace Chexcel.Export
         public bool Flags = true;
         /// <summary>In Summary, formula blocks up to this many cells list every value.</summary>
         public int ListAllUpTo = 12;
+        /// <summary>Longest run of cells inside a copied formula noted as a break.</summary>
+        public int MaxBreakRun = 12;
         /// <summary>Typed-in data blocks at least this big (and tall) are summarised in Summary.</summary>
         public int DataBlockMinCells = 60, DataBlockMinRows = 6;
         public int SampleRows = 3;
@@ -421,11 +423,40 @@ namespace Chexcel.Export
                             if (!string.Equals(k1, K(i2, j2), StringComparison.Ordinal)) continue;
                             if (kind[i, j] == Formula && string.Equals(K(i, j), k1, StringComparison.Ordinal)) continue;
                             string what = kind[i, j] == Formula ? $"holds {F(i, j)}" : $"holds the typed-in value {Const(i, j)}";
-                            why = $"{Q(i, j)} {what}, but {A(i1, j1)} and {A(i2, j2)} {side} share a formula ({A(i1, j1)}: {F(i1, j1)}).";
+                            why = $"{Q(i, j)} {what}, but {A(i1, j1)} and {A(i2, j2)} {side} share a formula ({A(i1, j1)}: {F(i1, j1)}).{Rc(i, j, i1, j1)}";
                             break;
                         }
                         if (why != null) Flag(FlagBreaks, why);
                     }
+
+                // A short run of cells (2 to MaxBreakRun) inside a copied formula: the same formula runs for at least two
+                // cells on each side of the run, and the run holds something else.
+                foreach (var (di, dj, side) in new[] { (0, 1, "either side"), (1, 0, "above and below") })
+                    for (int i = 0; i < n; i++)
+                        for (int j = 0; j < m; j++)
+                        {
+                            int pi = i - di, pj = j - dj, qi = i - 2 * di, qj = j - 2 * dj;
+                            if (qi < 0 || qj < 0 || kind[pi, pj] != Formula || kind[qi, qj] != Formula) continue;
+                            string key = K(pi, pj);
+                            if (!string.Equals(K(qi, qj), key, StringComparison.Ordinal)) continue;
+                            bool Other(int ii, int jj) => ii < n && jj < m && kind[ii, jj] != Empty && kind[ii, jj] != Spilled
+                                                          && !(kind[ii, jj] == Formula && string.Equals(K(ii, jj), key, StringComparison.Ordinal));
+                            int len = 0;
+                            while (len <= o.MaxBreakRun && Other(i + di * len, j + dj * len)) len++;
+                            if (len < 2 || len > o.MaxBreakRun) continue;
+                            int ei = i + di * len, ej = j + dj * len, fi = ei + di, fj = ej + dj;
+                            if (fi >= n || fj >= m || kind[ei, ej] != Formula || kind[fi, fj] != Formula) continue;
+                            if (!string.Equals(K(ei, ej), key, StringComparison.Ordinal) || !string.Equals(K(fi, fj), key, StringComparison.Ordinal)) continue;
+                            // Down a column, skip runs whose cells follow their own rows (rows often match by chance).
+                            if (di == 1 && Enumerable.Range(0, len).Any(t => kind[i + t, j] == Formula
+                                    && ((j > 0 && kind[i + t, j - 1] == Formula && K(i + t, j - 1) == K(i + t, j))
+                                        || (j + 1 < m && kind[i + t, j + 1] == Formula && K(i + t, j + 1) == K(i + t, j))))) continue;
+                            var run = Enumerable.Range(0, len).Select(t => (R: i + di * t, C: j + dj * t)).ToList();
+                            bool same = run.All(c => kind[c.R, c.C] == Formula && K(c.R, c.C) == K(i, j));
+                            string what = same ? $"hold {F(i, j)}"
+                                        : $"hold {(run.All(c => kind[c.R, c.C] != Formula) ? "typed-in values" : "other formulas or values")} ({string.Join("; ", run.Take(3).Select(c => $"{A(c.R, c.C)}: {(kind[c.R, c.C] == Formula ? F(c.R, c.C) : Const(c.R, c.C))}"))}{(len > 3 ? "; …" : "")})";
+                            Flag(FlagBreaks, $"{sn}!{Rng(i, j, ei - di, ej - dj)} ({len} cells) {what}, but the cells {side} share a formula ({A(pi, pj)}: {F(pi, pj)}; {A(ei, ej)}).{(same ? Rc(i, j, pi, pj) : "")}");
+                        }
 
                 foreach (var b in blocks.Skip(1))
                 {
@@ -503,6 +534,10 @@ namespace Chexcel.Export
                 if (kind[i1, j1] != kind[i2, j2] || kind[i1, j1] == Formula || kind[i1, j1] == Empty) return false;
                 return Equals(V(i1, j1), V(i2, j2)) || (V(i1, j1) is ErrorValue e1 && V(i2, j2) is ErrorValue e2 && e1.Text == e2.Text);
             }
+
+            // The two formulas in R1C1 (relative) form, which shows the difference when the A1 text looks the same.
+            string Rc(int i, int j, int i1, int j1) =>
+                s.R1C1 == null || kind[i, j] != Formula ? "" : $" In R1C1: {K(i, j)} against {K(i1, j1)}.";
 
             bool IsConst(int i, int j) => kind[i, j] != Empty && kind[i, j] != Formula && kind[i, j] != Spilled;
 
@@ -602,7 +637,9 @@ namespace Chexcel.Export
                 if (nums.Count > 0)
                 {
                     bool date = fmt != null && IsDateFormat(fmt);
-                    parts.Add((date ? "" : $"total {Num(nums.Sum())}, ") + $"min {Show(nums.Min(), fmt)}, max {Show(nums.Max(), fmt)}");
+                    // With error values in the range, the figures cover only the cells that hold numbers.
+                    string of = nums.Count < cells.Count ? $"of the {nums.Count:N0} numbers: " : "";
+                    parts.Add(of + (date ? "" : $"total {Num(nums.Sum())}, ") + $"min {Show(nums.Min(), fmt)}, max {Show(nums.Max(), fmt)}");
                     int first = vals.FindIndex(v => v is double d && d != 0), last = vals.FindLastIndex(v => v is double d && d != 0);
                     if (!date && first >= 0 && (first > 0 || last < vals.Count - 1))
                         parts.Add(first == last ? $"non-zero only in {A(cells[first].R, cells[first].C)}"
