@@ -29,6 +29,8 @@ namespace Chexcel.Dependencies
         private readonly Dictionary<string, List<DynamicEdge>> _dynamicByTarget = new Dictionary<string, List<DynamicEdge>>();
         private readonly Dictionary<int, FormulaGroup> _groupsById = new Dictionary<int, FormulaGroup>();
         private bool _targetsDirty = true;
+        /// <summary>Per sheet: formula cell → its group (built on first use by precedent queries).</summary>
+        private readonly Dictionary<string, Dictionary<long, FormulaGroup>> _cellGroups = new Dictionary<string, Dictionary<long, FormulaGroup>>();
         private int _nextId = 1;
 
         public int FormulaCount => _groupsBySheet.Values.Sum(l => l.Sum(g => g.Cells));
@@ -77,7 +79,7 @@ namespace Chexcel.Dependencies
             SetNames(book, Enumerable.Empty<NameDef>());
             _tables.Remove((book ?? "").ToUpperInvariant());
             _sheetOrder.Remove((book ?? "").ToUpperInvariant());
-            _targetsDirty = true;
+            _targetsDirty = true; _cellGroups.Clear();
         }
 
         public void RemoveSheet(string book, string sheet)
@@ -87,7 +89,7 @@ namespace Chexcel.Dependencies
                 foreach (var g in old) _groupsById.Remove(g.Id);
             _groupsBySheet.Remove(key);
             ClearDynamic(book, sheet);
-            _targetsDirty = true;
+            _targetsDirty = true; _cellGroups.Clear();
         }
 
         // ===================== building =====================
@@ -145,7 +147,7 @@ namespace Chexcel.Dependencies
                 _groupsById[g.Id] = g;
             }
             _groupsBySheet[Keys.Sheet(book, sheet)] = list;
-            _targetsDirty = true;
+            _targetsDirty = true; _cellGroups.Clear();
         }
 
         private void Extract(Node n, FormulaGroup g, HashSet<string> locals)
@@ -660,6 +662,94 @@ namespace Chexcel.Dependencies
             int ix = order.FindIndex(s => string.Equals(s, sheet, StringComparison.OrdinalIgnoreCase));
             if (i1 < 0 || i2 < 0 || ix < 0) return false;
             return ix >= Math.Min(i1, i2) && ix <= Math.Max(i1, i2);
+        }
+
+        // ===================== precedents =====================
+
+        private static long CellKey(int row, int col) => ((long)row << 20) | (uint)col;
+
+        private Dictionary<long, FormulaGroup> CellGroups(string book, string sheet)
+        {
+            var key = Keys.Sheet(book, sheet);
+            if (_cellGroups.TryGetValue(key, out var map)) return map;
+            map = new Dictionary<long, FormulaGroup>();
+            foreach (var g in Groups(book, sheet))
+                foreach (var (r, c) in g.AllCells()) map[CellKey(r, c)] = g;
+            _cellGroups[key] = map;
+            return map;
+        }
+
+        /// <summary>The formula group of a cell, or null when the cell holds no formula (as far as the index knows).</summary>
+        public FormulaGroup GroupAt(string book, string sheet, int row, int col) =>
+            CellGroups(book, sheet).TryGetValue(CellKey(row, col), out var g) ? g : null;
+
+        /// <summary>Whether the index has the sheet (a built sheet of an open workbook).</summary>
+        public bool HasSheet(string book, string sheet) => _groupsBySheet.ContainsKey(Keys.Sheet(book, sheet));
+
+        /// <summary>Formula cells inside an area of a sheet.</summary>
+        public IEnumerable<(int Row, int Col)> FormulaCellsIn(string book, string sheet, A1Area area)
+        {
+            var map = CellGroups(book, sheet);
+            long size = (long)(area.Row2 - area.Row1 + 1) * (area.Col2 - area.Col1 + 1);
+            if (size <= map.Count)
+            {
+                for (int r = area.Row1; r <= area.Row2; r++)
+                    for (int c = area.Col1; c <= area.Col2; c++)
+                        if (map.ContainsKey(CellKey(r, c))) yield return (r, c);
+            }
+            else
+                foreach (var k in map.Keys)
+                {
+                    int r = (int)(k >> 20), c = (int)(k & 0xFFFFF);
+                    if (area.Contains(r, c)) yield return (r, c);
+                }
+        }
+
+        /// <summary>
+        /// What one formula cell refers to: areas (other sheets, names and resolved OFFSET / INDIRECT targets included),
+        /// names that hold a value rather than a reference, and whether a run-time reference could not be followed.
+        /// Null when the cell holds no formula.
+        /// </summary>
+        public CellPrecedents Precedents(string book, string sheet, int row, int col)
+        {
+            var g = GroupAt(book, sheet, row, col);
+            if (g == null) return null;
+            var p = new CellPrecedents { Group = g };
+            foreach (var t in g.Refs)
+            {
+                var area = t.AreaFor(row, col);
+                if (t.SheetLast == null) { p.Areas.Add((t.Book, t.Sheet, area)); continue; }
+                if (_sheetOrder.TryGetValue((t.Book ?? "").ToUpperInvariant(), out var order))
+                    foreach (var s in order.Where(s => SheetInSpan(t.Book, t.Sheet, t.SheetLast, s))) p.Areas.Add((t.Book, s, area));
+            }
+            foreach (var (q, name) in g.Names)
+            {
+                var key = ResolveNameKey(g, q, name);
+                if (key == null) { p.UnknownNames.Add(name); continue; }
+                var flat = FlatName(key, 0);
+                p.Areas.AddRange(flat);
+                foreach (var tt in RelativeNameTemplates(key, 0, new HashSet<string>(StringComparer.Ordinal)))
+                    if (tt.SheetLast == null) p.Areas.Add((tt.Book, tt.Sheet, tt.AreaFor(row, col)));
+                if (_names.TryGetValue(key, out var def) && flat.Count == 0 && def.Current == null && !NameUsesNames(def))
+                    p.ValueNames.Add(def);
+            }
+            if (g.Dynamic)
+            {
+                bool any = false;
+                foreach (var list in _dynamicByTarget.Values)
+                    foreach (var e in list)
+                        if (e.Row == row && e.Col == col && string.Equals(e.Book, book, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(e.Sheet, sheet, StringComparison.OrdinalIgnoreCase))
+                        { p.Areas.Add((e.TBook, e.TSheet, e.Area)); any = true; }
+                p.Unresolved = !any;
+            }
+            return p;
+        }
+
+        private static bool NameUsesNames(NameDef def)
+        {
+            var parsed = Parser.Parse(def.RefersTo ?? "");
+            return parsed.Root != null && parsed.Root.Descendants().Any(n => n is NameNode || n is RefNode);
         }
 
         // ===================== names =====================

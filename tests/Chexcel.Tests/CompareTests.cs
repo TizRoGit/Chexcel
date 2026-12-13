@@ -115,6 +115,16 @@ namespace Chexcel.Tests
             Assert.Empty(list);
         }
 
+        [Theory]
+        [InlineData("=-IF(I201>0,(I202+I203)*I$98/I201,0)", "=-IF(I201>0,(I202+I203)*I$98/I200,0)", "I201 → I200")]
+        [InlineData("=SUM(I19:IN19)", "=SUM(I19:IM19)", "I19:IN19 → I19:IM19")]
+        [InlineData("=$E112*AH113*AH114", "=$E112*AH113*AH114*1.05", "added *1.05")]
+        [InlineData("=A1+B1+C1", "=A1+C1", "removed B1+")]
+        [InlineData("=Workings!I239", "=Workings!I238", "Workings!I239 → Workings!I238")]
+        [InlineData("=A1", "=A1", null)]
+        public void Formula_delta_names_the_edit(string before, string after, string expected) =>
+            Assert.Equal(expected, SheetDiff.FormulaDelta(before, after));
+
         [Fact]
         public void Summary_counts_read_as_English()
         {

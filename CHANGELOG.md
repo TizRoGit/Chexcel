@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Drill down** (Explore group): every typed-in value the selected cells depend on, following their formulas all the way back (other sheets, ranges and defined names included), not just the cells they refer to directly. Each input is listed with its row label and value, neighbouring cells in a row as one line. Also listed: numbers typed into the formulas on the way, names that hold a value, and anything that couldn't be followed (OFFSET / INDIRECT with no known target, closed workbooks). Takes under a second on a 50,000-formula model.
+- **Compare**:
+  - A row cut and inserted elsewhere is shown as **moved**, not as one row deleted and another inserted.
+  - **Defined names** are compared too (added, removed, or pointing somewhere else, e.g. to #REF! after a row was deleted).
+  - A new **Difference** column states each formula edit in a few words (`I201 → I200`, `added *1.05`), in the original's row numbers when rows were inserted or deleted, so a moved reference isn't mistaken for an edit.
+  - Results that became errors are listed first, and counts read "240 formulas changed" rather than "240 FormulaChanged".
+- **Unused inputs**: neighbouring rows with the same value (dated "Updated" cells, for example) are one line, and dates show as dates.
 - **Export for AI** (Audit group): writes the workbook, or the active sheet, as one Markdown file an AI assistant can read, for whatever you want to do with it: questions, reviews, reconciliations, documentation. Chexcel only writes the file, next to the workbook; nothing is sent anywhere.
   - Every non-empty cell is there, in reading order. A formula copied over a range is shown once, with its range; cells that break the pattern are listed on their own. Large blocks of typed-in data are summarised with their first and last rows.
   - Values: summary (sample calculated values), all, or none. Number formats and dates are shown; spilled ranges are shown with their formula.

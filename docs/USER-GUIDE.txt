@@ -18,6 +18,9 @@ WHAT'S IN IT
             SUM(Sheet1:Sheet20!B5) opens into one row per sheet. Include indirect (tickbox at the bottom,
             off each time the explorer opens) follows OFFSET and INDIRECT to the cells they point at now,
             for precedents and dependents.
+            Drill down: every typed-in value the selected cells depend on, through all their formulas
+            (other sheets, ranges, names), with row labels and values; also numbers typed into those
+            formulas, names holding a value, and references that couldn't be followed.
             SuperWatch: a watch window that keeps each cell's row label and period (from the timeline
             above it), live values, the change since a baseline (shaded, with % change), go to cell,
             rename, reorder, copy as a table. Follows inserted rows; closing a workbook clears its watches.

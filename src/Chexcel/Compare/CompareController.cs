@@ -150,18 +150,21 @@ namespace Chexcel.Compare
                     }
                     string before = d.IsColumn ? "" : Shown(Clean(ToA1(d.Before, d.RowA, d.ColA1), bookA, bookB));
                     string after = d.IsColumn ? "" : Shown(Clean(ToA1(d.After, d.RowB, d.Col1), bookA, bookB));
-                    // Rows moved: the revised formula again in the original's row numbers, so only the real edit differs.
-                    if (d.AfterAsOriginal != null)
+                    // The edit itself: Before against the revised formula written for the original cell (so references that
+                    // only moved with inserted or deleted rows line up), token by token.
+                    string difference = "";
+                    if (d.Kind == DiffKind.FormulaChanged)
                     {
-                        string asA = Clean(ToA1(d.AfterAsOriginal, d.RowA, d.ColA1), bookA, bookB);
-                        if (asA != after) after += "   (in the original's rows: " + asA + ")";
+                        string aligned = d.AfterAsOriginal != null ? Clean(ToA1(d.AfterAsOriginal, d.RowA, d.ColA1), bookA, bookB) : after;
+                        difference = SheetDiff.FormulaDelta(before, aligned) ?? "";
+                        if (difference.Length > 0 && aligned != after) difference += " (in the original's row numbers)";
                     }
                     string change = SheetDiff.Describe(d.Kind);
                     if (d.Kind == DiffKind.ResultChanged && IsError(after) && !IsError(before)) change = "Result → error";
                     if (d.Kind == DiffKind.RowMoved) { label = RowLabel(b, d.RowB); before = ""; after = ""; }
                     rows.Add(new ResultRow
                     {
-                        Cells = new string[] { sb, change, addrB, addrA, label, before, after },
+                        Cells = new string[] { sb, change, addrB, addrA, label, before, after, difference },
                         Target = addrB.Length > 0 ? new NavTarget { Workbook = bookB, Sheet = sb, Address = addrB } : null,
                         Target2 = addrA.Length > 0 ? new NavTarget { Workbook = bookA, Sheet = sa, Address = addrA } : null,
                         Strong = d.Kind != DiffKind.ResultChanged,
@@ -169,7 +172,7 @@ namespace Chexcel.Compare
                     });
                     part.Lines.Add(new CompareReport.Line
                     {
-                        Kind = d.Kind, Change = change, Revised = addrB, Original = addrA, Label = label, Before = before, After = after,
+                        Kind = d.Kind, Change = change, Revised = addrB, Original = addrA, Label = label, Before = before, After = after, Difference = difference,
                         Row = d.IsColumn ? 0 : d.RowB > 0 ? d.RowB : d.RowA, Col = d.Col1,
                     });
                 }
@@ -188,7 +191,7 @@ namespace Chexcel.Compare
                         string before = fa == null ? "" : Clean(ToA1(fa, 1, 1), bookA, bookB), after = fb == null ? "" : Clean(ToA1(fb, 1, 1), bookA, bookB);
                         counts[DiffKind.NameChanged] = (counts.TryGetValue(DiffKind.NameChanged, out var c) ? c : 0) + 1;
                         part.Counts[DiffKind.NameChanged] = part.Count(DiffKind.NameChanged) + 1;
-                        rows.Add(new ResultRow { Cells = new string[] { "(names)", change, name, name, "", before, after }, Strong = true });
+                        rows.Add(new ResultRow { Cells = new string[] { "(names)", change, name, name, "", before, after, "" }, Strong = true });
                         part.Lines.Add(new CompareReport.Line { Kind = DiffKind.NameChanged, Change = change, Revised = name, Original = name, Before = before, After = after });
                     }
                 }
@@ -199,13 +202,16 @@ namespace Chexcel.Compare
 
             string summary = counts.Count == 0 && rows.Count == 0
                 ? "No differences"
-                : string.Join(", ", counts.OrderBy(k => k.Key).Select(k => SheetDiff.Describe(k.Key, k.Value)));
+                : string.Join(", ", counts.OrderBy(k => k.Key).Select(k => SheetDiff.Describe(k.Key, k.Value)))
+                  + (counts.Any(k => k.Key != DiffKind.NameChanged && k.Key != DiffKind.RowInserted && k.Key != DiffKind.RowDeleted
+                                     && k.Key != DiffKind.RowMoved && k.Key != DiffKind.ColumnInserted && k.Key != DiffKind.ColumnDeleted)
+                     ? " (cells counted one by one; the list groups each row's identical changes into one line)" : "");
             string what = sheetA != null ? $"{bookA} › {sheetA}  vs  {bookB} › {sheetB}" : $"{bookA}  vs  {bookB} (all sheets)";
             var dump = Environment.GetEnvironmentVariable("CHEXCEL_COMPARE_DUMP");
             if (!string.IsNullOrEmpty(dump))
             {
                 // Test runs: what the window would list, as tab-separated text, then the report workbook.
-                var lines = new List<string> { $"{what}. {summary}.", string.Join("\t", "Sheet", "Change", "Revised", "Original", "Row label", "Before", "After") };
+                var lines = new List<string> { $"{what}. {summary}.", string.Join("\t", "Sheet", "Change", "Revised", "Original", "Row label", "Before", "After", "Difference") };
                 lines.AddRange(rows.Select(r => string.Join("\t", r.Cells.Select(c => (c ?? "").Replace("\t", " ").Replace("\n", " ")))));
                 System.IO.File.WriteAllLines(dump, lines, new System.Text.UTF8Encoding(false));
                 try
@@ -225,8 +231,8 @@ namespace Chexcel.Compare
                 Key = "compare",
                 Title = "Compare",
                 Subtitle = $"{what}. {summary}.",
-                Columns = new[] { "Sheet", "Change", "Revised", "Original", "Row label", "Before", "After" },
-                Widths = new double[] { 110, 130, 90, 90, 180, 220, 220 },
+                Columns = new[] { "Sheet", "Change", "Revised", "Original", "Row label", "Before", "After", "Difference" },
+                Widths = new double[] { 110, 130, 90, 90, 180, 220, 220, 160 },
                 Rows = rows,
                 Hint = "↑↓ / F8: move · Enter: revised · Shift+Enter: original · type to filter",
                 FollowSelection = true,
@@ -269,7 +275,7 @@ namespace Chexcel.Compare
                 ? d.ToString("G10", System.Globalization.CultureInfo.InvariantCulture) : s;
 
         private static ResultRow SheetRow(string sheet, string what, NavTarget t) =>
-            new ResultRow { Cells = new string[] { sheet, what, "", "", "", "", "" }, Target = t, Strong = true };
+            new ResultRow { Cells = new string[] { sheet, what, "", "", "", "", "", "" }, Target = t, Strong = true };
 
         private static List<string> Sheets(Excel.Workbook wb)
         {

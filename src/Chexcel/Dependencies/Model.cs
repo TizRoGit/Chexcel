@@ -112,6 +112,19 @@ namespace Chexcel.Dependencies
         public A1Area Area;
     }
 
+    /// <summary>What one formula cell refers to (see DependencyIndex.Precedents).</summary>
+    public sealed class CellPrecedents
+    {
+        public FormulaGroup Group;
+        public readonly List<(string Book, string Sheet, A1Area Area)> Areas = new List<(string, string, A1Area)>();
+        /// <summary>Defined names that hold a value or expression with no cell reference (=0.25): inputs in themselves.</summary>
+        public readonly List<NameDef> ValueNames = new List<NameDef>();
+        /// <summary>Names the formula uses that the workbook doesn't define.</summary>
+        public readonly List<string> UnknownNames = new List<string>();
+        /// <summary>An OFFSET / INDIRECT reference whose run-time target isn't known.</summary>
+        public bool Unresolved;
+    }
+
     /// <summary>One bit per cell of a rectangle: whether the cell is referenced.</summary>
     public sealed class CellMask
     {

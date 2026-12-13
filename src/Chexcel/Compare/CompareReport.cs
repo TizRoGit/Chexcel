@@ -34,7 +34,7 @@ namespace Chexcel.Compare
             public DiffKind Kind;
             /// <summary>The change as listed (e.g. "Result → error"); the kind's description when null.</summary>
             public string Change;
-            public string Revised, Original, Label, Before, After;
+            public string Revised, Original, Label, Before, After, Difference;
             public int Row, Col;   // for sorting
         }
 
@@ -178,14 +178,14 @@ namespace Chexcel.Compare
             const int head = 4;
             var lines = p.Lines.OrderBy(l => l.Row).ThenBy(l => l.Col).ToList();
             int rows = head + lines.Count;
-            var arr = Editing.CellSnapshot.New(rows, 6);
+            var arr = Editing.CellSnapshot.New(rows, 7);
             arr[1, 1] = Text(p.SheetA != null && p.SheetB != null && !string.Equals(p.SheetA, p.SheetB, StringComparison.Ordinal)
                 ? $"{p.SheetB} (revised) vs {p.SheetA} (original)" : p.Name);
             var parts = Kinds.Where(k => p.Count(k) > 0).Select(k => $"{Heading(k)}: {p.Count(k):N0}");
             string sub = string.Join(" · ", parts);
             if (p.Omitted > 0) sub += $" · first {lines.Count:N0} listed";
             arr[2, 1] = Text(sub);
-            string[] heads = { "Change", "Revised", "Original", "Row label", "Before", "After" };
+            string[] heads = { "Change", "Revised", "Original", "Row label", "Before", "After", "Difference" };
             for (int c = 0; c < heads.Length; c++) arr[head, c + 1] = heads[c];
             for (int i = 0; i < lines.Count; i++)
             {
@@ -197,14 +197,15 @@ namespace Chexcel.Compare
                 arr[r, 4] = Text(l.Label);
                 arr[r, 5] = TextOrNumber(l.Before);
                 arr[r, 6] = TextOrNumber(l.After);
+                arr[r, 7] = Text(l.Difference);
             }
-            ws.Range[ws.Cells[1, 1], ws.Cells[rows, 6]].Value2 = arr;
+            ws.Range[ws.Cells[1, 1], ws.Cells[rows, 7]].Value2 = arr;
 
             var title = (Excel.Range)ws.Cells[1, 1];
             title.Font.Size = 14; title.Font.Bold = true; title.Font.Color = Teal;
             ((Excel.Range)ws.Cells[2, 1]).Font.Color = Rgb(0x5E, 0x8A, 0x87);
-            Header(ws.Range[ws.Cells[head, 1], ws.Cells[head, 6]]);
-            double[] widths = { 20, 11, 11, 32, 55, 55 };
+            Header(ws.Range[ws.Cells[head, 1], ws.Cells[head, 7]]);
+            double[] widths = { 20, 11, 11, 32, 55, 55, 30 };
             for (int c = 0; c < widths.Length; c++) ((Excel.Range)ws.Columns[c + 1]).ColumnWidth = widths[c];
             if (lines.Count > 0)
             {
@@ -228,7 +229,7 @@ namespace Chexcel.Compare
                 var beforeAfter = ws.Range[ws.Cells[head + 1, 5], ws.Cells[rows, 6]];
                 beforeAfter.WrapText = false;
                 beforeAfter.HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;
-                ws.Range[ws.Cells[head, 1], ws.Cells[rows, 6]].AutoFilter(1);
+                ws.Range[ws.Cells[head, 1], ws.Cells[rows, 7]].AutoFilter(1);
             }
             Freeze(app, ws, head, 1);
             app.ActiveWindow.DisplayGridlines = false;

@@ -767,6 +767,42 @@ namespace Chexcel.Compare
             }
         }
 
+        private static readonly Regex FormulaToken = new Regex(
+            @"""(?:[^""]|"""")*""|(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_\.]*)!\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|[A-Za-z_][A-Za-z0-9_\.]*|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|<=|>=|<>|\S",
+            RegexOptions.Compiled);
+
+        /// <summary>
+        /// What differs between two A1 formulas written for the same cell, token by token: "I201 → I200",
+        /// "added *1.05", "removed +F5"; null when they are the same or differ in more than three places.
+        /// </summary>
+        public static string FormulaDelta(string before, string after)
+        {
+            if (string.IsNullOrEmpty(before) || string.IsNullOrEmpty(after) || before == after) return null;
+            var x = FormulaToken.Matches(before).Cast<Match>().Select(m => m.Value).ToList();
+            var y = FormulaToken.Matches(after).Cast<Match>().Select(m => m.Value).ToList();
+            int n = x.Count, m = y.Count;
+            if ((long)n * m > 250_000) return null;
+            var dp = new int[n + 1, m + 1];
+            for (int i = n - 1; i >= 0; i--)
+                for (int j = m - 1; j >= 0; j--)
+                    dp[i, j] = x[i] == y[j] ? dp[i + 1, j + 1] + 1 : Math.Max(dp[i + 1, j], dp[i, j + 1]);
+            var hunks = new List<string>();
+            int a = 0, b = 0;
+            while (a < n || b < m)
+            {
+                if (a < n && b < m && x[a] == y[b]) { a++; b++; continue; }
+                int a0 = a, b0 = b;
+                while ((a < n || b < m) && !(a < n && b < m && x[a] == y[b]))
+                {
+                    if (b >= m || (a < n && dp[a + 1, b] >= dp[a, b + 1])) a++; else b++;
+                }
+                string del = string.Concat(x.Skip(a0).Take(a - a0)), ins = string.Concat(y.Skip(b0).Take(b - b0));
+                hunks.Add(del.Length == 0 ? "added " + ins : ins.Length == 0 ? "removed " + del : del + " → " + ins);
+                if (hunks.Count > 3) return null;
+            }
+            return hunks.Count == 0 ? null : string.Join("; ", hunks);
+        }
+
         /// <summary>"1 formula changed", "242 formulas changed".</summary>
         public static string Describe(DiffKind k, int count)
         {

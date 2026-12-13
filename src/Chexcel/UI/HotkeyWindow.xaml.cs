@@ -56,6 +56,7 @@ namespace Chexcel.UI
             (CommandIds.TidyStyles, "Tidy styles and number formats", "Remove unused styles and formats, merge duplicate styles and formats"),
             (CommandIds.ToggleGridlines, "Toggle gridlines", "Show or hide gridlines"),
             (CommandIds.Pathfinder, "Pathfinder", "Path from the active cell to an output"),
+            (CommandIds.DrillDown, "Drill down", "Every typed-in input the selected cells depend on"),
             (CommandIds.CleanUp, "Clean up", "A1, 85% zoom, grouping collapsed"),
             (CommandIds.ToggleR1C1, "Toggle R1C1", "Switch reference style"),
         };

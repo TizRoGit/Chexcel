@@ -60,6 +60,10 @@ namespace Chexcel.Audit
                 var mask = IndexManager.Index.ReferencedCells(book, ws.Name, bounds);
                 var values = Editing.CellSnapshot.As2D(ur.Value2);
                 var formulas = Editing.CellSnapshot.As2D(Editing.CellSnapshot.GetFormula2(ur));
+                // The last run listed on this sheet: the same value in the same columns on the next row extends it.
+                ResultRow lastRow = null;
+                int lastR1 = 0, lastR2 = 0, lastC1 = 0, lastC2 = 0, lastCount = 0;
+                object lastValue = null;
 
                 for (int i = 1; i <= nr && rows.Count < MaxRows; i++)
                 {
@@ -76,15 +80,31 @@ namespace Chexcel.Audit
                         int k = j;
                         while (k + 1 <= nc && Candidate(k + 1)) k++;
                         int row = r0 + i - 1, colStart = c0 + j - 1, colEnd = c0 + k - 1;
-                        var area = A1Area.FromRange(row, colStart, row, colEnd);
-                        string sample = Explorer.ValueFormatter.Format(values[i, j]);
                         cells += k - j + 1;
+                        // Inputs: the same value in the same columns as the row above continues that line (a column of
+                        // "updated" dates, a flag repeated down a block).
+                        if (inputs && lastRow != null && lastR2 == row - 1 && lastC1 == colStart && lastC2 == colEnd
+                            && Equals(lastValue, values[i, j]) && Enumerable.Range(j, k - j + 1).All(c => Equals(values[i, c], values[i, j])))
+                        {
+                            lastR2 = row;
+                            lastCount += k - j + 1;
+                            var merged = A1Area.FromRange(lastR1, lastC1, lastR2, lastC2).ToAddress();
+                            lastRow.Cells[1] = merged;
+                            lastRow.Cells[3] = lastCount.ToString("N0");
+                            lastRow.Target = new NavTarget { Workbook = book, Sheet = ws.Name, Address = merged };
+                            j = k + 1;
+                            continue;
+                        }
+                        var area = A1Area.FromRange(row, colStart, row, colEnd);
+                        string sample = Shown(ws, row, colStart, values[i, j]);
                         rows.Add(new ResultRow
                         {
                             Cells = new string[] { ws.Name, area.ToAddress(), Explorer.SheetLabels.RowLabel(ws, colStart, col => col >= c0 && col < c0 + nc ? values[i, col - c0 + 1] : null), (k - j + 1).ToString("N0"), sample,
                                             inputs ? "" : formulas[i, j] as string },
                             Target = new NavTarget { Workbook = book, Sheet = ws.Name, Address = area.ToAddress() },
                         });
+                        lastRow = rows[rows.Count - 1];
+                        lastR1 = lastR2 = row; lastC1 = colStart; lastC2 = colEnd; lastCount = k - j + 1; lastValue = values[i, j];
                         j = k + 1;
                     }
                 }
@@ -102,6 +122,156 @@ namespace Chexcel.Audit
                 Columns = inputs ? new[] { "Sheet", "Cells", "Row label", "Count", "Value" } : new[] { "Sheet", "Cells", "Row label", "Count", "Value", "Formula" },
                 Widths = inputs ? new double[] { 120, 110, 260, 60, 110 } : new double[] { 120, 110, 220, 60, 100, 320 },
                 Rows = rows,
+            });
+        }
+
+        /// <summary>A value as the cell displays it (dates as dates), else formatted plainly.</summary>
+        private static string Shown(Excel.Worksheet ws, int row, int col, object value)
+        {
+            try
+            {
+                var cell = (Excel.Range)ws.Cells[row, col];
+                if (cell.Text is string t && t.Length > 0 && !t.StartsWith("#", StringComparison.Ordinal)) return t.Trim();
+                // Too narrow to show ("####"): format the value with the cell's number format instead.
+                return Explorer.ValueFormatter.Format(value, Explorer.ValueFormatter.NumberFormatOf(cell));
+            }
+            catch { }
+            return Explorer.ValueFormatter.Format(value);
+        }
+
+        // ===================== drill down =====================
+
+        /// <summary>
+        /// The ultimate inputs of the selected cells: every typed-in value reached by following their formulas back
+        /// (other sheets, ranges and defined names included), plus numbers typed into those formulas and names that hold
+        /// a value. Whatever couldn't be followed (OFFSET / INDIRECT with no known target, closed workbooks) is listed too.
+        /// </summary>
+        public static void DrillDown()
+        {
+            if (!(App.Selection is Excel.Range sel)) return;
+            var wb = App.ActiveWorkbook;
+            var ws0 = (Excel.Worksheet)sel.Worksheet;
+            var sw = Stopwatch.StartNew();
+            App.StatusBar = "Chexcel: indexing…";
+            IndexManager.EnsureFresh();
+            string book = wb.Name;
+            var starts = new List<(string Book, string Sheet, int Row, int Col)>();
+            foreach (Excel.Range area in sel.Areas)
+            {
+                int r0 = area.Row, c0 = area.Column, nr = area.Rows.Count, nc = area.Columns.Count;
+                if ((long)nr * nc > 100_000) { nr = Math.Min(nr, 100_000 / Math.Max(1, nc)); }
+                for (int r = 0; r < nr; r++) for (int c = 0; c < nc; c++) starts.Add((book, ws0.Name, r0 + r, c0 + c));
+            }
+
+            // Each sheet's used range read once: values, and which cells hold formulas.
+            var sheets = new Dictionary<string, (int R0, int C0, object[,] V, object[,] F, Excel.Worksheet Ws)>(StringComparer.OrdinalIgnoreCase);
+            (int R0, int C0, object[,] V, object[,] F, Excel.Worksheet Ws)? Snapshot(string b, string s)
+            {
+                if (!string.Equals(b, book, StringComparison.OrdinalIgnoreCase)) return null;
+                if (sheets.TryGetValue(s, out var snap)) return snap;
+                Excel.Worksheet ws;
+                try { ws = (Excel.Worksheet)wb.Worksheets[s]; } catch { return null; }
+                var ur = ws.UsedRange;
+                snap = (ur.Row, ur.Column, Editing.CellSnapshot.As2D(ur.Value2), Editing.CellSnapshot.As2D(Editing.CellSnapshot.GetFormula2(ur)), ws);
+                sheets[s] = snap;
+                return snap;
+            }
+            IEnumerable<(int, int)> Constants(string b, string s, A1Area area)
+            {
+                var snap = Snapshot(b, s);
+                if (snap == null) yield break;
+                var (r0, c0, v, f, _) = snap.Value;
+                int n = v.GetLength(0), m = v.GetLength(1);
+                int r1 = Math.Max(area.Row1, r0), r2 = Math.Min(area.Row2, r0 + n - 1), c1 = Math.Max(area.Col1, c0), c2 = Math.Min(area.Col2, c0 + m - 1);
+                for (int r = r1; r <= r2; r++)
+                    for (int c = c1; c <= c2; c++)
+                    {
+                        var val = v[r - r0 + 1, c - c0 + 1];
+                        if (val == null || (val is string t && t.Length == 0)) continue;
+                        if (f[r - r0 + 1, c - c0 + 1] is string fs && fs.StartsWith("=", StringComparison.Ordinal)) continue;
+                        yield return (r, c);
+                    }
+            }
+
+            App.StatusBar = "Chexcel: drilling down…";
+            var res = Dependencies.DrillDown.Run(IndexManager.Index, starts, Constants);
+            var order = new List<string>();
+            foreach (Excel.Worksheet w in wb.Worksheets) order.Add(w.Name);
+            int SheetRank(string s) { int i = order.FindIndex(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; }
+
+            var rows = new List<ResultRow>();
+            // Typed-in inputs, as runs of neighbouring cells along a row.
+            var inputs = res.Inputs.OrderBy(i => SheetRank(i.Sheet)).ThenBy(i => i.Row).ThenBy(i => i.Col).ToList();
+            int runs = 0;
+            for (int k = 0; k < inputs.Count && rows.Count < MaxRows;)
+            {
+                var first = inputs[k];
+                int end = k;
+                while (end + 1 < inputs.Count && string.Equals(inputs[end + 1].Sheet, first.Sheet, StringComparison.OrdinalIgnoreCase)
+                       && inputs[end + 1].Row == first.Row && inputs[end + 1].Col == inputs[end].Col + 1) end++;
+                var last = inputs[end];
+                var snap = Snapshot(first.Book, first.Sheet).Value;
+                var address = A1Area.FromRange(first.Row, first.Col, last.Row, last.Col).ToAddress();
+                int i = first.Row - snap.R0 + 1;
+                string label = Explorer.SheetLabels.RowLabel(snap.Ws, first.Col,
+                    col => col >= snap.C0 && col < snap.C0 + snap.V.GetLength(1) && i >= 1 && i <= snap.V.GetLength(0) ? snap.V[i, col - snap.C0 + 1] : null);
+                rows.Add(new ResultRow
+                {
+                    Cells = new[] { first.Sheet, address, label, (end - k + 1).ToString("N0"), Shown(snap.Ws, first.Row, first.Col, snap.V[i, first.Col - snap.C0 + 1]), "Typed-in value" },
+                    Target = new NavTarget { Workbook = book, Sheet = first.Sheet, Address = address },
+                });
+                runs++;
+                k = end + 1;
+            }
+            // Numbers typed into the formulas passed through.
+            int inFormulas = 0;
+            foreach (var kv in res.Formulas.OrderBy(g => SheetRank(g.Key.Sheet)).ThenBy(g => g.Key.RepRow).ThenBy(g => g.Key.RepCol))
+            {
+                List<string> numbers;
+                try { numbers = Mapping.Classifier.HardcodedNumbers(kv.Key.RepFormula ?? ""); } catch { continue; }
+                if (numbers.Count == 0) continue;
+                inFormulas++;
+                var at = $"{A1Area.ColumnName(kv.Key.RepCol)}{kv.Key.RepRow}";
+                rows.Add(new ResultRow
+                {
+                    Cells = new[] { kv.Key.Sheet, at, kv.Key.RepFormula, kv.Value.ToString("N0"), string.Join("  ", numbers), "Number in a formula" },
+                    Target = new NavTarget { Workbook = book, Sheet = kv.Key.Sheet, Address = at },
+                });
+            }
+            foreach (var nd in res.ValueNames.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                rows.Add(new ResultRow { Cells = new[] { nd.Scope ?? "(workbook)", nd.Name, "", "1", nd.RefersTo, "Value in a name" } });
+            foreach (var u in res.Unresolved.Take(200))
+            {
+                var at = $"{A1Area.ColumnName(u.Col)}{u.Row}";
+                rows.Add(new ResultRow
+                {
+                    Cells = new[] { u.Sheet, at, "", "1", "", "Not followed: OFFSET / INDIRECT target unknown" },
+                    Target = new NavTarget { Workbook = book, Sheet = u.Sheet, Address = at },
+                });
+            }
+            foreach (var e in res.External) rows.Add(new ResultRow { Cells = new[] { e, "", "", "", "", "Not followed: other workbook or missing sheet" } });
+            foreach (var n in res.UnknownNames) rows.Add(new ResultRow { Cells = new[] { "", n, "", "", "", "Not followed: name not defined" } });
+            App.StatusBar = false;
+
+            string what = sel.Count == 1 ? $"{ws0.Name}!{((Excel.Range)sel.Cells[1, 1]).Address[false, false]}" : $"The {sel.Count:N0} selected cells";
+            int inputSheets = res.Inputs.Select(x => x.Sheet.ToUpperInvariant()).Distinct().Count();
+            string subtitle = res.Inputs.Count == 0 && res.FormulaCells == 0
+                ? $"{what} holds no formula that refers to other cells."
+                : $"{what} depends on {res.Inputs.Count:N0} typed-in value{(res.Inputs.Count == 1 ? "" : "s")} ({runs:N0} run{(runs == 1 ? "" : "s")} on {inputSheets:N0} sheet{(inputSheets == 1 ? "" : "s")}), through {res.FormulaCells:N0} formula cell{(res.FormulaCells == 1 ? "" : "s")}."
+                  + (inFormulas > 0 ? $" {inFormulas:N0} of those formulas {(inFormulas == 1 ? "has a number" : "have numbers")} typed into {(inFormulas == 1 ? "it" : "them")}." : "")
+                  + (res.ValueNames.Count > 0 ? $" {res.ValueNames.Count:N0} name{(res.ValueNames.Count == 1 ? " holds" : "s hold")} a value." : "")
+                  + (res.Unresolved.Count + res.External.Count + res.UnknownNames.Count > 0 ? " Some references could not be followed (listed)." : "")
+                  + (res.Truncated ? " Stopped early: too many formula cells." : "");
+            Log.Info($"Drill down {what}: {res.Inputs.Count:N0} inputs, {res.FormulaCells:N0} formula cells, {sw.ElapsedMilliseconds} ms");
+            Show(new ResultSpec
+            {
+                Key = "drill",
+                Title = "Drill down",
+                Subtitle = subtitle,
+                Columns = new[] { "Sheet", "Cells", "Row label", "Count", "Value", "Kind" },
+                Widths = new double[] { 110, 100, 240, 60, 120, 200 },
+                Rows = rows,
+                FollowSelection = true,
             });
         }
 
