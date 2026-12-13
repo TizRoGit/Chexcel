@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - **Drill down** (Explore group): every typed-in value the selected cells depend on, following their formulas all the way back (other sheets, ranges and defined names included), not just the cells they refer to directly. Each input is listed with its row label and value, neighbouring cells in a row as one line. Also listed: numbers typed into the formulas on the way, names that hold a value, and anything that couldn't be followed (OFFSET / INDIRECT with no known target, closed workbooks). Takes under a second on a 50,000-formula model.
 - **Comments** (Explore group): every comment and note in the workbook in one list, in sheet order, with author, text, replies, date, whether it's resolved and the row label. Open comments are in bold; select one to go to its cell.
