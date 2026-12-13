@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- **Drill up** (Explore group): the opposite of Drill down. Every final output the selected cells feed, following the formulas that use them forward across sheets and names, to the formulas nothing else uses (dashboard figures, totals, checks). Listed with row label, value and formula. Charts, conditional formats and data validation don't count as uses.
+- **Export for AI** no longer includes the workbook's folder: only its file name, and the Excel version. Links to other workbooks keep the file name but not its folder (`'[Prices.xlsx]Curve'!A1`).
+
 ## 1.2.0
 
 - **Drill down** (Explore group): every typed-in value the selected cells depend on, following their formulas all the way back (other sheets, ranges and defined names included), not just the cells they refer to directly. Each input is listed with its row label and value, neighbouring cells in a row as one line. Also listed: numbers typed into the formulas on the way, names that hold a value, and anything that couldn't be followed (OFFSET / INDIRECT with no known target, closed workbooks). Takes under a second on a 50,000-formula model.

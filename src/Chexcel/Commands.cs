@@ -30,6 +30,7 @@ namespace Chexcel
         public const string CalcFlow = "Chexcel_CalcFlow";
         public const string Pathfinder = "Chexcel_Pathfinder";
         public const string DrillDown = "Chexcel_DrillDown";
+        public const string DrillUp = "Chexcel_DrillUp";
         public const string CommentsList = "Chexcel_CommentsList";
         public const string Macros = "Chexcel_Macros";
         public const string AutoColour = "Chexcel_AutoColour";
@@ -260,6 +261,9 @@ namespace Chexcel
 
         [ExcelCommand(Name = CommandIds.CommentsList)]
         public static void CommentsList() => Safe(Audit.AuditTools.CommentsList);
+
+        [ExcelCommand(Name = CommandIds.DrillUp)]
+        public static void DrillUp() => Safe(Audit.AuditTools.DrillUp);
 
         [ExcelCommand(Name = CommandIds.DrillDown)]
         public static void DrillDown() => Safe(Audit.AuditTools.DrillDown);

@@ -85,7 +85,7 @@ namespace Chexcel.Export
 
     public sealed class AiWorkbook
     {
-        public string Name, Path, Calculation, Scope, Producer;
+        public string Name, ExcelVersion, Calculation, Scope, Producer;
         public DateTime When = DateTime.Now;
         public readonly List<AiSheet> Sheets = new List<AiSheet>();
         public readonly List<string> Names = new List<string>();
@@ -128,7 +128,8 @@ namespace Chexcel.Export
             x.AppendLine();
             x.AppendLine("## Workbook");
             x.AppendLine();
-            x.AppendLine($"- File: {wb.Path ?? wb.Name}");
+            x.AppendLine($"- File: {wb.Name}");
+            if (!string.IsNullOrEmpty(wb.ExcelVersion)) x.AppendLine($"- Excel: {wb.ExcelVersion}");
             if (!string.IsNullOrEmpty(wb.Calculation)) x.AppendLine($"- Calculation: {wb.Calculation}");
             x.AppendLine($"- Sheets ({wb.Sheets.Count}):");
             foreach (var st in stats) x.AppendLine("  - " + st);
@@ -155,9 +156,13 @@ namespace Chexcel.Export
                     if (list.Count > o.MaxFlagsPerKind) x.AppendLine($"- … and {list.Count - o.MaxFlagsPerKind:N0} more");
                 }
             }
-            string text = x.ToString();
+            string text = WithoutFolders(x.ToString());
             return text.Replace("{TOKENS}", EstimateTokens(text).ToString("N0", CultureInfo.InvariantCulture));
         }
+
+        /// <summary>A link to a closed workbook carries its folder ('C:\Users\…\[Prices.xlsx]Curve'!A1): keep only the file name.</summary>
+        private static readonly Regex FolderInLink = new Regex(@"'(?:[A-Za-z]:\\|\\\\|[A-Za-z]+://)[^'\[\]\r\n]*\[", RegexOptions.Compiled);
+        public static string WithoutFolders(string text) => FolderInLink.Replace(text, "'[");
 
         /// <summary>Rough token count (about four characters per token for this kind of text).</summary>
         public static int EstimateTokens(string text) => (text?.Length ?? 0) / 4;

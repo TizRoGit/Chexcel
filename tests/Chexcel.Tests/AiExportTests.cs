@@ -57,6 +57,30 @@ namespace Chexcel.Tests
             return AiExport.Write(wb, o ?? new AiExportOptions());
         }
 
+        [Fact]
+        public void No_folders_user_or_machine_details_only_the_file_name()
+        {
+            var s = Sheet("S", new Dictionary<string, object>
+            {
+                ["A1"] = @"='C:\Users\someone\Deals\[Prices.xlsx]Curve'!$B$2*2",
+                ["A2"] = @"='\\server\share\[Old model.xlsx]Inputs'!A1",
+                ["A3"] = "='https://example.sharepoint.com/sites/team/Shared Documents/[Tax.xlsx]Rates'!C3",
+                ["A4"] = "='[Open book.xlsx]Sheet 1'!A1",
+            });
+            var wb = new AiWorkbook { Name = "Model.xlsx", ExcelVersion = "16.0 (build 19029)" };
+            wb.Sheets.Add(s);
+            var text = AiExport.Write(wb, new AiExportOptions());
+            Assert.Contains("- File: Model.xlsx", text);
+            Assert.Contains("- Excel: 16.0 (build 19029)", text);
+            Assert.Contains("='[Prices.xlsx]Curve'!$B$2*2", text);
+            Assert.Contains("='[Old model.xlsx]Inputs'!A1", text);
+            Assert.Contains("='[Tax.xlsx]Rates'!C3", text);
+            Assert.Contains("='[Open book.xlsx]Sheet 1'!A1", text);
+            Assert.DoesNotContain("someone", text);
+            Assert.DoesNotContain("server", text);
+            Assert.DoesNotContain("sharepoint", text);
+        }
+
         private static Dictionary<string, object> Row(int row, string first, int count, Func<string, object> formula)
         {
             var d = new Dictionary<string, object>();

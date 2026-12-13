@@ -34,7 +34,7 @@ namespace Chexcel.UI
             ["pastedup"] = "PasteFormulas", ["pastelink"] = "PasteLink", ["smartfill"] = "FillRight", ["copysum"] = "AutoSum",
             ["undo"] = "Undo", ["autocolour"] = "FontColorMoreColorsDialog", ["highlight"] = "CellFillColorPicker",
             ["fontcolour"] = "FontColorPicker", ["centeracross"] = "MergeCellsAcross", ["symbols"] = "SymbolInsert",
-            ["map"] = "ConditionalFormattingMenu", ["traceerror"] = "TraceError", ["drill"] = "TracePrecedents", ["compare"] = "ReviewCompareTwoVersions",
+            ["map"] = "ConditionalFormattingMenu", ["traceerror"] = "TraceError", ["drill"] = "TracePrecedents", ["drillup"] = "TraceDependents", ["compare"] = "ReviewCompareTwoVersions",
             ["audit"] = "ZoomToSelection", ["extlinks"] = "EditLinks", ["names"] = "NameManager",
             ["macros"] = "ViewVisualBasicCode", ["chart"] = "ChartInsert", ["svg"] = "ExportSavedExports",
             ["settings"] = "AddInManager", ["about"] = "Info", ["tidystyles"] = "StylesPane", ["unhide"] = "WindowUnhide",
@@ -84,6 +84,7 @@ namespace Chexcel.UI
                 Button(x, "btnFwd", "Forward", CommandIds.JumpForward, "fwd", false, "Undo a jump back.");
                 Button(x, "btnPath", "Pathfinder", CommandIds.Pathfinder, "path", false, "Shortest formula chain from the active cell to an output.");
                 Button(x, "btnDrill", "Drill down", CommandIds.DrillDown, "drill", false, "Every typed-in input the selected cells depend on, through all their formulas.");
+                Button(x, "btnDrillUp", "Drill up", CommandIds.DrillUp, "drillup", false, "Every final output the selected cells feed: the formulas at the end of each chain, which nothing else uses.");
                 x.Append("<splitButton id='splitWatch' size='large'>");
                 Button(x, "btnWatch", "SuperWatch", CommandIds.SuperWatchAdd, "watch", true, "Watch the selected cells, with row labels and live values.", inSplit: true);
                 x.Append("<menu id='menuWatch'>");

@@ -76,4 +76,57 @@ namespace Chexcel.Dependencies
 
         private static string Norm(string s) => (s ?? "").ToUpperInvariant();
     }
+
+    /// <summary>
+    /// Drill up: from one or more cells forward through every formula that uses them, to the formulas at the end of each
+    /// chain (the ultimate outputs: formulas nothing else refers to). No Excel dependency.
+    /// </summary>
+    public static class DrillUp
+    {
+        public sealed class Result
+        {
+            /// <summary>Formula cells nothing refers to, reached from the start cells.</summary>
+            public readonly HashSet<(string Book, string Sheet, int Row, int Col)> Outputs = new HashSet<(string, string, int, int)>();
+            /// <summary>Start cells nothing refers to.</summary>
+            public readonly List<(string Book, string Sheet, int Row, int Col)> UnusedStarts = new List<(string, string, int, int)>();
+            public int FormulaCells;
+            public bool Truncated;
+        }
+
+        public static Result Run(DependencyIndex index, IEnumerable<(string Book, string Sheet, int Row, int Col)> starts, int maxFormulaCells = 3_000_000)
+        {
+            var res = new Result();
+            var seen = new HashSet<(string, string, int, int)>();
+            var queue = new Queue<(string Book, string Sheet, int Row, int Col)>();
+            var startKeys = new HashSet<(string, string, int, int)>();
+            foreach (var s in starts)
+            {
+                var k = (Norm(s.Book), Norm(s.Sheet), s.Row, s.Col);
+                startKeys.Add(k);
+                if (seen.Add(k)) queue.Enqueue(s);
+            }
+            while (queue.Count > 0)
+            {
+                if (res.FormulaCells >= maxFormulaCells) { res.Truncated = true; break; }
+                var c = queue.Dequeue();
+                var k = (Norm(c.Book), Norm(c.Sheet), c.Row, c.Col);
+                bool isStart = startKeys.Contains(k);
+                if (!isStart) res.FormulaCells++;
+                var deps = index.Dependents(c.Book, c.Sheet, A1Area.FromCell(c.Row, c.Col));
+                // A cell that only refers to itself (a circular reference) still counts as used by nothing else.
+                deps.RemoveAll(h => h.Row == c.Row && h.Col == c.Col && string.Equals(h.Sheet, c.Sheet, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(h.Book, c.Book, StringComparison.OrdinalIgnoreCase));
+                if (deps.Count == 0)
+                {
+                    if (isStart) res.UnusedStarts.Add(c); else res.Outputs.Add(c);
+                    continue;
+                }
+                foreach (var h in deps)
+                    if (seen.Add((Norm(h.Book), Norm(h.Sheet), h.Row, h.Col))) queue.Enqueue((h.Book, h.Sheet, h.Row, h.Col));
+            }
+            return res;
+        }
+
+        private static string Norm(string s) => (s ?? "").ToUpperInvariant();
+    }
 }

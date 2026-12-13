@@ -67,6 +67,31 @@ namespace Chexcel.Tests
         }
 
         [Fact]
+        public void Drill_up_finds_the_formulas_nothing_else_uses()
+        {
+            var idx = new DependencyIndex();
+            idx.SetSheetOrder("Bk", new[] { "In", "Calc" });
+            idx.SetNames("Bk", new[] { new NameDef { Book = "Bk", Name = "Rate", RefersTo = "=In!$A$2" } });
+            Build(idx, "In", new Dictionary<string, (string, string)>());
+            // Calc: B1 = In!A1*Rate, B2 = B1*2, C1 = SUM(B1:B2) (end), D1 = Rate+1 (end)
+            Build(idx, "Calc", new Dictionary<string, (string, string)>
+            {
+                ["B1"] = ("=In!R1C1*Rate", "=In!A1*Rate"), ["B2"] = ("=R[-1]C*2", "=B1*2"), ["C1"] = ("=SUM(RC[-1]:R[1]C[-1])", "=SUM(B1:B2)"),
+                ["D1"] = ("=Rate+1", "=Rate+1"),
+            });
+            string Outs(DrillUp.Result r) => string.Join(" ", r.Outputs.OrderBy(o => o.Row).ThenBy(o => o.Col).Select(o => $"{A1Area.ColumnName(o.Col)}{o.Row}"));
+
+            var a1 = DrillUp.Run(idx, new[] { ("Bk", "In", 1, 1) });   // In!A1 → B1 → B2 → C1
+            Assert.Equal("C1", Outs(a1));
+            Assert.Equal(3, a1.FormulaCells);
+            var a2 = DrillUp.Run(idx, new[] { ("Bk", "In", 2, 1) });   // Rate → B1 (→ C1) and D1
+            Assert.Equal("C1 D1", Outs(a2));
+            var unused = DrillUp.Run(idx, new[] { ("Bk", "In", 3, 1) });
+            Assert.Empty(unused.Outputs);
+            Assert.Single(unused.UnusedStarts);
+        }
+
+        [Fact]
         public void Missing_sheets_are_reported_as_external()
         {
             var idx = new DependencyIndex();

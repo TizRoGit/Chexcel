@@ -97,7 +97,8 @@ namespace Chexcel.Export
             var d = new AiWorkbook
             {
                 Name = book,
-                Path = SafeGet(() => string.IsNullOrEmpty(wb.Path) ? null : wb.FullName),
+                // The file name only: no folder, user or machine details.
+                ExcelVersion = SafeGet(() => $"{App.Version} (build {App.Build})"),
                 Calculation = SafeGet(() => App.Calculation == Excel.XlCalculation.xlCalculationManual ? "manual"
                                           : App.Calculation == Excel.XlCalculation.xlCalculationSemiautomatic ? "automatic except data tables" : "automatic"),
                 Scope = onlySheet == null ? "whole workbook" : $"sheet {onlySheet} only",

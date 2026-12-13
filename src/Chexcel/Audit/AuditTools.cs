@@ -372,6 +372,98 @@ namespace Chexcel.Audit
             });
         }
 
+        // ===================== drill up =====================
+
+        /// <summary>
+        /// The ultimate outputs of the selected cells: every formula reached by following the cells that use them, forward
+        /// through other sheets and names, that nothing else uses. Listed as runs along a row, with row label, value and formula.
+        /// </summary>
+        public static void DrillUp()
+        {
+            if (!(App.Selection is Excel.Range sel)) return;
+            var wb = App.ActiveWorkbook;
+            var ws0 = (Excel.Worksheet)sel.Worksheet;
+            var sw = Stopwatch.StartNew();
+            App.StatusBar = "Chexcel: indexing…";
+            IndexManager.EnsureFresh();
+            string book = wb.Name;
+            var starts = new List<(string Book, string Sheet, int Row, int Col)>();
+            foreach (Excel.Range area in sel.Areas)
+            {
+                int r0 = area.Row, c0 = area.Column, nr = area.Rows.Count, nc = area.Columns.Count;
+                if ((long)nr * nc > 100_000) nr = Math.Min(nr, 100_000 / Math.Max(1, nc));
+                for (int r = 0; r < nr; r++) for (int c = 0; c < nc; c++) starts.Add((book, ws0.Name, r0 + r, c0 + c));
+            }
+            App.StatusBar = "Chexcel: drilling up…";
+            var res = Dependencies.DrillUp.Run(IndexManager.Index, starts);
+
+            var order = new List<string>();
+            foreach (Excel.Worksheet w in wb.Worksheets) order.Add(w.Name);
+            int SheetRank(string s) { int i = order.FindIndex(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; }
+            var sheets = new Dictionary<string, (int R0, int C0, object[,] V, Excel.Worksheet Ws)>(StringComparer.OrdinalIgnoreCase);
+            (int R0, int C0, object[,] V, Excel.Worksheet Ws) Snap(string s)
+            {
+                if (sheets.TryGetValue(s, out var snap)) return snap;
+                var ws = (Excel.Worksheet)wb.Worksheets[s];
+                var ur = ws.UsedRange;
+                return sheets[s] = (ur.Row, ur.Column, Editing.CellSnapshot.As2D(ur.Value2), ws);
+            }
+
+            var rows = new List<ResultRow>();
+            var outs = res.Outputs.Where(o => string.Equals(o.Book, book, StringComparison.OrdinalIgnoreCase))
+                                  .OrderBy(o => SheetRank(o.Sheet)).ThenBy(o => o.Row).ThenBy(o => o.Col).ToList();
+            int runs = 0;
+            for (int k = 0; k < outs.Count && rows.Count < MaxRows;)
+            {
+                var first = outs[k];
+                var g = IndexManager.Index.GroupAt(first.Book, first.Sheet, first.Row, first.Col);
+                int end = k;
+                // A run: neighbouring cells along the row with the same formula (R1C1).
+                while (end + 1 < outs.Count && string.Equals(outs[end + 1].Sheet, first.Sheet, StringComparison.OrdinalIgnoreCase)
+                       && outs[end + 1].Row == first.Row && outs[end + 1].Col == outs[end].Col + 1
+                       && IndexManager.Index.GroupAt(first.Book, first.Sheet, first.Row, outs[end + 1].Col) == g) end++;
+                var last = outs[end];
+                var snap = Snap(first.Sheet);
+                int i = first.Row - snap.R0 + 1, j = first.Col - snap.C0 + 1;
+                object v = i >= 1 && i <= snap.V.GetLength(0) && j >= 1 && j <= snap.V.GetLength(1) ? snap.V[i, j] : null;
+                string label = Explorer.SheetLabels.RowLabel(snap.Ws, first.Col,
+                    col => i >= 1 && i <= snap.V.GetLength(0) && col >= snap.C0 && col < snap.C0 + snap.V.GetLength(1) ? snap.V[i, col - snap.C0 + 1] : null);
+                var address = A1Area.FromRange(first.Row, first.Col, last.Row, last.Col).ToAddress();
+                string formula = "";
+                try { formula = Explorer.ExplorerEngine.GetFormula2((Excel.Range)snap.Ws.Cells[first.Row, first.Col]); } catch { }
+                rows.Add(new ResultRow
+                {
+                    Cells = new[] { first.Sheet, address, label, (end - k + 1).ToString("N0"), Shown(snap.Ws, first.Row, first.Col, v), formula },
+                    Target = new NavTarget { Workbook = book, Sheet = first.Sheet, Address = address },
+                });
+                runs++;
+                k = end + 1;
+            }
+            int other = res.Outputs.Count - outs.Count;
+            if (other > 0) rows.Add(new ResultRow { Cells = new[] { "", "", "", other.ToString("N0"), "", "In other open workbooks" } });
+            App.StatusBar = false;
+
+            string what = sel.Count == 1 ? $"{ws0.Name}!{((Excel.Range)sel.Cells[1, 1]).Address[false, false]}" : $"The {sel.Count:N0} selected cells";
+            int outSheets = outs.Select(x => x.Sheet.ToUpperInvariant()).Distinct().Count();
+            string subtitle = res.Outputs.Count == 0
+                ? (res.UnusedStarts.Count == starts.Count ? $"Nothing uses {what}: it is an output itself." : $"{what} feeds no formula that ends a chain.")
+                : $"{what} feeds {res.Outputs.Count:N0} final output{(res.Outputs.Count == 1 ? "" : "s")} ({runs:N0} run{(runs == 1 ? "" : "s")} on {outSheets:N0} sheet{(outSheets == 1 ? "" : "s")}), "
+                  + $"through {res.FormulaCells:N0} formula cell{(res.FormulaCells == 1 ? "" : "s")}. A final output is a formula nothing else uses (charts, conditional formats and data validation are not counted as uses)."
+                  + (res.UnusedStarts.Count > 0 && starts.Count > 1 ? $" {res.UnusedStarts.Count:N0} of the selected cells are used by nothing." : "")
+                  + (res.Truncated ? " Stopped early: too many formula cells." : "");
+            Log.Info($"Drill up {what}: {res.Outputs.Count:N0} outputs, {res.FormulaCells:N0} formula cells, {sw.ElapsedMilliseconds} ms");
+            Show(new ResultSpec
+            {
+                Key = "drillup",
+                Title = "Drill up",
+                Subtitle = subtitle,
+                Columns = new[] { "Sheet", "Cells", "Row label", "Count", "Value", "Formula" },
+                Widths = new double[] { 110, 100, 240, 60, 110, 320 },
+                Rows = rows,
+                FollowSelection = true,
+            });
+        }
+
         // ===================== unique formulas =====================
 
         public static void UniqueFormulas()
