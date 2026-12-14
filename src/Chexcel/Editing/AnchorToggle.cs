@@ -18,7 +18,7 @@ namespace Chexcel.Editing
         public static void Run()
         {
             if (!(App.Selection is Excel.Range sel)) return;
-            var used = ((Excel.Worksheet)sel.Worksheet).UsedRange;
+            var used = Infrastructure.Used.Content(((Excel.Worksheet)sel.Worksheet));
             var scope = App.Intersect(sel, used);
             if (scope == null) return;
 

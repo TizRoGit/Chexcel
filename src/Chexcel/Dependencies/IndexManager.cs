@@ -233,7 +233,14 @@ namespace Chexcel.Dependencies
                 try { App.StatusBar = $"Chexcel: indexing {sheet}…"; _statusShown = true; } catch { }
             }
 
-            var ur = ws.UsedRange;
+            var ur = FormulaBounds(ws);
+            if (ur == null)
+            {
+                _index.BuildSheet(book, sheet, new List<(int, int, object[,])>(), (r, c) => null);
+                _index.ClearDynamic(book, sheet);
+                _dynamicDone.Remove((book.ToUpperInvariant(), sheet.ToUpperInvariant()));
+                return;
+            }
             int row0 = ur.Row, col0 = ur.Column, rows = ur.Rows.Count, cols = ur.Columns.Count;
             int rowsPerChunk = Math.Max(1, MaxChunkCells / Math.Max(1, cols));
             var chunks = new List<(int, int, object[,])>();
@@ -255,15 +262,80 @@ namespace Chexcel.Dependencies
                 Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms (read {read})");
         }
 
+        /// <summary>
+        /// The part of the sheet that holds formulas: from the first to the last row and column with one. The used
+        /// range can be far bigger (a stray value or format in a far corner makes it the whole sheet, 17 billion cells).
+        /// Null when the sheet has no formulas.
+        /// </summary>
+        internal static Excel.Range FormulaBounds(Excel.Worksheet ws)
+        {
+            var ur = ws.UsedRange;
+            try
+            {
+                if (ur.Rows.Count * (long)ur.Columns.Count < 200_000) return ur;
+                Excel.Range Find(Excel.XlSearchOrder order, Excel.XlSearchDirection dir) =>
+                    ur.Find("=", ur.Cells[dir == Excel.XlSearchDirection.xlNext ? ur.Cells.CountLarge : 1], Excel.XlFindLookIn.xlFormulas,
+                            Excel.XlLookAt.xlPart, order, dir, false, Type.Missing, Type.Missing);
+                var first = Find(Excel.XlSearchOrder.xlByRows, Excel.XlSearchDirection.xlNext);
+                if (first == null) return null;
+                int r1 = first.Row;
+                int c1 = Find(Excel.XlSearchOrder.xlByColumns, Excel.XlSearchDirection.xlNext).Column;
+                int r2 = Find(Excel.XlSearchOrder.xlByRows, Excel.XlSearchDirection.xlPrevious).Row;
+                int c2 = Find(Excel.XlSearchOrder.xlByColumns, Excel.XlSearchDirection.xlPrevious).Column;
+                return ws.Range[ws.Cells[r1, c1], ws.Cells[r2, c2]];
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"  {ws.Name}: formula bounds not found ({ex.Message}); using the used range");
+                return ur;
+            }
+        }
+
         private static object[,] ReadR1C1(Excel.Range rng)
         {
+            if (TryReadR1C1(rng, out var v)) return v;
+            // Excel refuses the whole block when one formula is too long to write in R1C1 (over 8,192 characters, e.g.
+            // a long A1 formula far from the cells it uses). Read row by row, then cell by cell; a cell that still
+            // can't be read gets a key of its own, so it is indexed alone from its A1 formula.
+            int rows = rng.Rows.Count, cols = rng.Columns.Count;
+            var all = (object[,])Array.CreateInstance(typeof(object), new[] { rows, cols }, new[] { 1, 1 });
+            for (int r = 1; r <= rows; r++)
+            {
+                var line = (Excel.Range)rng.Rows[r];
+                if (TryReadR1C1(line, out var lv))
+                {
+                    for (int c = 1; c <= cols; c++) all[r, c] = lv[1, c];
+                    continue;
+                }
+                for (int c = 1; c <= cols; c++)
+                {
+                    var cell = (Excel.Range)rng.Cells[r, c];
+                    if (TryReadR1C1(cell, out var cv)) all[r, c] = cv[1, 1];
+                    else
+                    {
+                        bool formula = false;
+                        try { formula = cell.HasFormula is bool hf && hf; } catch { }
+                        if (formula) all[r, c] = "=\u0001" + cell.Row + "," + cell.Column; // a group of one
+                    }
+                }
+            }
+            return all;
+        }
+
+        private static bool TryReadR1C1(Excel.Range rng, out object[,] result)
+        {
+            result = null;
             object v;
             try { v = rng.GetType().InvokeMember("Formula2R1C1", BindingFlags.GetProperty, null, rng, null); }
-            catch { v = rng.FormulaR1C1; }
-            if (v is object[,] a) return a;
+            catch
+            {
+                try { v = rng.FormulaR1C1; } catch { return false; }
+            }
+            if (v is object[,] a) { result = a; return true; }
             var one = (object[,])Array.CreateInstance(typeof(object), new[] { 1, 1 }, new[] { 1, 1 });
             one[1, 1] = v;
-            return one;
+            result = one;
+            return true;
         }
 
         /// <summary>Evaluates OFFSET/INDIRECT/spill references in their current state and records the targets.</summary>

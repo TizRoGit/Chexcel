@@ -188,6 +188,7 @@ namespace Chexcel.Compare
             // column map (inserted columns would otherwise make every row look different).
             AlignColumns(a, b, ctx);
             AlignRows(a, b, ctx);
+            if (RefineColumns(a, b, ctx)) AlignRows(a, b, ctx);
             FindMoves(ctx);
             ctx.Map = new Dictionary<int, int>();
             foreach (var (ia, ib) in ctx.Moves) ctx.Map[ctx.R0 + ib] = ctx.R0 + ia;
@@ -247,6 +248,57 @@ namespace Chexcel.Compare
             };
             ctx.Pairs = Align(nA, nB, (i, j) => shapeA[i] == shapeB[j], i => IsBlankSig(shapeA[i]), similarity, cols);
             ctx.ShapeA = shapeA; ctx.ShapeB = shapeB;
+        }
+
+        /// <summary>
+        /// Second look at the columns, now that rows are paired: two columns are the same column when most of their
+        /// cells agree on the paired rows. Column fingerprints alone can miss on small sheets, where one edited cell
+        /// changes a large share of a column. Returns true when the column alignment changed.
+        /// </summary>
+        private static bool RefineColumns(SheetContent a, SheetContent b, Context ctx)
+        {
+            int n = ctx.C1 - ctx.C0 + 1;
+            var pairs = ctx.Pairs.Where(p => p.A >= 0 && p.B >= 0).ToList();
+            if (n <= 1 || n > 300 || pairs.Count == 0 || (long)n * n * pairs.Count > 30_000_000) return false;
+            var ta = new string[n][]; var tb = new string[n][];
+            var na = new int[n]; var nb = new int[n];
+            for (int j = 0; j < n; j++)
+            {
+                ta[j] = new string[pairs.Count]; tb[j] = new string[pairs.Count];
+                for (int k = 0; k < pairs.Count; k++)
+                {
+                    ta[j][k] = Token(a, ctx.R0 + pairs[k].A, ctx.C0 + j);
+                    tb[j][k] = Token(b, ctx.R0 + pairs[k].B, ctx.C0 + j);
+                    if (ta[j][k] != null) na[j]++;
+                    if (tb[j][k] != null) nb[j]++;
+                }
+            }
+            Func<int, int, bool> same = (i, j) =>
+            {
+                if (na[i] == 0 || nb[j] == 0) return false;
+                int agree = 0;
+                for (int k = 0; k < pairs.Count; k++) if (ta[i][k] != null && ta[i][k] == tb[j][k]) agree++;
+                return agree * 2 > Math.Max(na[i], nb[j]);
+            };
+            var refined = Align(n, n, same, i => na[i] == 0);
+            var old = ctx.ColPairs;
+            if (refined.Count(p => p.A >= 0 && p.B >= 0 && same(p.A, p.B)) <= old.Count(p => p.A >= 0 && p.B >= 0 && same(p.A, p.B))) return false;
+            ctx.ColPairs = refined;
+            ctx.ColMap = new Dictionary<int, int>();
+            ctx.ColShifted = false;
+            foreach (var (ja, jb) in refined)
+            {
+                if (ja < 0 || jb < 0) { ctx.ColShifted = true; continue; }
+                if (ja != jb) ctx.ColShifted = true;
+                ctx.ColMap[ctx.C0 + jb] = ctx.C0 + ja;
+            }
+            ctx.KeptA = ctx.KeptB = null;
+            if (ctx.ColShifted)
+            {
+                ctx.KeptB = new HashSet<int>(ctx.ColMap.Keys);
+                ctx.KeptA = new HashSet<int>(ctx.ColMap.Values);
+            }
+            return true;
         }
 
         /// <summary>A cell's content for similarity: formula shape (no row / column numbers) or value; null when blank.</summary>
@@ -568,7 +620,7 @@ namespace Chexcel.Compare
         {
             Action<List<(int, int)>, int, int, int, int> gap = (r, a0, an, b0, bn) =>
             {
-                if (similarity != null && an > 0 && bn > 0 && an != bn && (long)an * bn * Math.Max(1, similarityCost) <= MaxSimilarityWork)
+                if (similarity != null && an > 0 && bn > 0 && (long)an * bn * Math.Max(1, similarityCost) <= MaxSimilarityWork)
                     SimilarGap(r, a0, an, b0, bn, similarity);
                 else Gap(r, a0, an, b0, bn);
             };
@@ -639,14 +691,28 @@ namespace Chexcel.Compare
             {
                 if (sim[x, y] > 0 && dp[x, y] == sim[x, y] + dp[x + 1, y + 1])
                 {
-                    Gap(result, a0 + gx, x - gx, b0 + gy, y - gy);
+                    Gap(result, a0 + gx, x - gx, b0 + gy, y - gy, sim, a0, b0);
                     result.Add((a0 + x, b0 + y));
                     x++; y++; gx = x; gy = y;
                 }
                 else if (dp[x + 1, y] >= dp[x, y + 1]) x++;
                 else y++;
             }
-            Gap(result, a0 + gx, an - gx, b0 + gy, bn - gy);
+            Gap(result, a0 + gx, an - gx, b0 + gy, bn - gy, sim, a0, b0);
+        }
+
+        /// <summary>
+        /// Like <see cref="Gap(List{ValueTuple{int, int}}, int, int, int, int)"/>, but items with nothing in common are
+        /// not paired: a deleted row and an unrelated inserted row are a delete and an insert, not one edited row.
+        /// </summary>
+        private static void Gap(List<(int, int)> result, int a0, int an, int b0, int bn, int[,] sim, int s0a, int s0b)
+        {
+            int k = Math.Min(an, bn);
+            bool all = true;
+            for (int i = 0; i < k && all; i++) all = sim[a0 + i - s0a, b0 + i - s0b] > 0;
+            if (all) { Gap(result, a0, an, b0, bn); return; }
+            for (int i = 0; i < an; i++) result.Add((a0 + i, -1));
+            for (int j = 0; j < bn; j++) result.Add((-1, b0 + j));
         }
 
         /// <summary>Unmatched rows: pair them up positionally (treated as edited rows), extras are inserts/deletes.</summary>

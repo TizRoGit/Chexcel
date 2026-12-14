@@ -105,8 +105,8 @@ namespace Chexcel.Editing
                         Excel.Range r = null;
                         try
                         {
-                            if (spec.Scope == FindScope.Selection && (object)App.Selection is Excel.Range sel && Convert.ToDouble((object)sel.CountLarge) > 1) r = App.Intersect(sel, ws.UsedRange);
-                            else r = ws.UsedRange;
+                            if (spec.Scope == FindScope.Selection && (object)App.Selection is Excel.Range sel && Convert.ToDouble((object)sel.CountLarge) > 1) r = App.Intersect(sel, Infrastructure.Used.Content(ws));
+                            else r = Infrastructure.Used.Readable(ws);
                         }
                         catch { }
                         targets.Add((ws, r));
@@ -117,7 +117,7 @@ namespace Chexcel.Editing
                     foreach (Excel.Worksheet ws in wb.Worksheets)
                     {
                         if (!spec.Hidden && ws.Visible != Excel.XlSheetVisibility.xlSheetVisible) continue;
-                        targets.Add((ws, ws.UsedRange));
+                        targets.Add((ws, Infrastructure.Used.Readable(ws)));
                     }
                 }
                 foreach (var (ws, range) in targets)

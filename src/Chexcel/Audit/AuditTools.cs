@@ -53,7 +53,7 @@ namespace Chexcel.Audit
 
             foreach (Excel.Worksheet ws in wb.Worksheets)
             {
-                var ur = ws.UsedRange;
+                var ur = Infrastructure.Used.Readable(ws);
                 int r0 = ur.Row, c0 = ur.Column, nr = ur.Rows.Count, nc = ur.Columns.Count;
                 if ((long)nr * nc > 5_000_000) { Log.Info($"Skipping {ws.Name}: used range too large"); continue; }
                 var bounds = A1Area.FromRange(r0, c0, r0 + nr - 1, c0 + nc - 1);
@@ -268,7 +268,7 @@ namespace Chexcel.Audit
                 if (sheets.TryGetValue(s, out var snap)) return snap;
                 Excel.Worksheet ws;
                 try { ws = (Excel.Worksheet)wb.Worksheets[s]; } catch { return null; }
-                var ur = ws.UsedRange;
+                var ur = Infrastructure.Used.Readable(ws);
                 snap = (ur.Row, ur.Column, Editing.CellSnapshot.As2D(ur.Value2), Editing.CellSnapshot.As2D(Editing.CellSnapshot.GetFormula2(ur)), ws);
                 sheets[s] = snap;
                 return snap;
@@ -390,7 +390,7 @@ namespace Chexcel.Audit
             string book = wb.Name, sheet = ws.Name;
             int r1 = first.Row, c1 = first.Column, r2 = r1 + first.Rows.Count - 1, c2 = c1 + first.Columns.Count - 1;
             // A whole-column or whole-row selection: only the part with content.
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             r2 = Math.Min(r2, ur.Row + ur.Rows.Count - 1); c2 = Math.Min(c2, ur.Column + ur.Columns.Count - 1);
             if (r2 < r1 || c2 < c1) { App.StatusBar = "Chexcel: the selection is empty."; return true; }
             var selArea = A1Area.FromRange(r1, c1, r2, c2);
@@ -414,7 +414,7 @@ namespace Chexcel.Audit
                 try
                 {
                     var w = (Excel.Worksheet)App.Workbooks[b].Worksheets[s];
-                    var u = w.UsedRange;
+                    var u = Infrastructure.Used.Content(w);
                     if ((long)u.Rows.Count * u.Columns.Count > 5_000_000) return null;
                     return snaps[key] = (u.Row, u.Column, Editing.CellSnapshot.As2D(u.Value2), w);
                 }
@@ -562,7 +562,7 @@ namespace Chexcel.Audit
             {
                 if (sheets.TryGetValue(s, out var snap)) return snap;
                 var ws = (Excel.Worksheet)wb.Worksheets[s];
-                var ur = ws.UsedRange;
+                var ur = Infrastructure.Used.Readable(ws);
                 return sheets[s] = (ur.Row, ur.Column, Editing.CellSnapshot.As2D(ur.Value2), ws);
             }
 

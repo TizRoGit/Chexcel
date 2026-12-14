@@ -177,7 +177,7 @@ namespace Chexcel.Export
             }
             catch { }
 
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             int r0 = ur.Row, c0 = ur.Column, nr = ur.Rows.Count, nc = ur.Columns.Count;
             if ((long)nr * nc > MaxSheetCells)
             {

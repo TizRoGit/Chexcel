@@ -282,7 +282,7 @@ namespace Chexcel.Editing
             try
             {
                 var ws = (Excel.Worksheet)sel.Worksheet;
-                var r = App.Intersect(sel, ws.UsedRange);
+                var r = App.Intersect(sel, Infrastructure.Used.Content(ws));
                 if (r == null) return 0;
                 int n = 0;
                 foreach (Excel.Range area in r.Areas)

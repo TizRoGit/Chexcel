@@ -108,7 +108,17 @@ namespace Chexcel.Export
             var body = new StringBuilder();
             var flags = new Dictionary<string, List<string>>();
             var stats = new List<string>();
-            foreach (var s in wb.Sheets) stats.Add(WriteSheet(s, o, body, flags));
+            var empty = new List<string>();
+            foreach (var s in wb.Sheets)
+            {
+                var one = new StringBuilder();
+                string st = WriteSheet(s, o, one, flags);
+                // Empty visible sheets: one line in the sheet list instead of a line and a section each.
+                if (s.Visibility == "visible" && st.EndsWith(": used range A1; 0 formulas in 0 blocks, 0 typed-in numbers, 0 text cells")) { empty.Add(s.Name); continue; }
+                stats.Add(st);
+                body.Append(one);
+            }
+            if (empty.Count > 0) stats.Add($"Empty ({empty.Count}): {string.Join(", ", empty)}");
 
             var x = new StringBuilder();
             x.AppendLine($"# Spreadsheet: {wb.Name}");
@@ -672,7 +682,10 @@ namespace Chexcel.Export
                     if (nums.Count > 0)
                     {
                         string fmt = Fmt(nums[0].r, c);
-                        bits.Add($"{nums.Count:N0} numbers {Show(nums.Min(t => (double)t.v), fmt)} to {Show(nums.Max(t => (double)t.v), fmt)}, total {Num(nums.Sum(t => (double)t.v))}" + FmtTag(fmt));
+                        if (IsDateFormat(fmt ?? ""))
+                            bits.Add($"{nums.Count:N0} dates {Show(nums.Min(t => (double)t.v), fmt)} to {Show(nums.Max(t => (double)t.v), fmt)}");
+                        else
+                            bits.Add($"{nums.Count:N0} numbers {Show(nums.Min(t => (double)t.v), fmt)} to {Show(nums.Max(t => (double)t.v), fmt)}, total {Num(nums.Sum(t => (double)t.v))}" + FmtTag(fmt));
                     }
                     if (txt > 0) bits.Add($"{txt:N0} text");
                     int other = vals.Count - nums.Count - txt;
@@ -682,7 +695,7 @@ namespace Chexcel.Export
                 sb.Append("\n  columns: " + string.Join("; ", colLines));
                 // Rows as a pipe table: all of them (values: all) or the first and last few.
                 var header = "| row | " + string.Join(" | ", Enumerable.Range(b.MinC, cols).Select(c => A1Area.ColumnName(s.Col0 + c))) + " |";
-                string RowLine(int r) => $"| {s.Row0 + r} | " + string.Join(" | ", Enumerable.Range(b.MinC, cols).Select(c => inBlock.Contains((r, c)) ? Show(V(r, c), null).Replace("|", "\\|") : "")) + " |";
+                string RowLine(int r) => $"| {s.Row0 + r} | " + string.Join(" | ", Enumerable.Range(b.MinC, cols).Select(c => inBlock.Contains((r, c)) ? Show(V(r, c), DateOnly(Fmt(r, c))).Replace("|", "\\|") : "")) + " |";
                 sb.Append("\n\n" + header + "\n|" + string.Concat(Enumerable.Repeat("---|", cols + 1)));
                 int take = o.SampleRows;
                 bool all = o.Values == ValueDetail.All || rows <= take * 2 + 1;
@@ -695,6 +708,9 @@ namespace Chexcel.Export
                 return sb.ToString();
             }
         }
+
+        /// <summary>The format when it is a date format (so table cells show the date), else null (plain value).</summary>
+        private static string DateOnly(string fmt) => fmt != null && IsDateFormat(fmt) ? fmt : null;
 
         private static readonly (int, int)[] Steps = { (0, 1), (1, 0), (0, -1), (-1, 0) };
 

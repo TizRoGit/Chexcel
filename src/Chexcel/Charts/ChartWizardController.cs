@@ -261,7 +261,7 @@ namespace Chexcel.Charts
             // Whole rows / columns: trim to the used range so references stay sensible.
             if (nc >= A1Area.MaxCol || nr >= A1Area.MaxRow)
             {
-                var used = App.Intersect(area, ws.UsedRange);
+                var used = App.Intersect(area, Infrastructure.Used.Content(ws));
                 if (used == null) return null;
                 r0 = used.Row; c0 = used.Column; nr = used.Rows.Count; nc = used.Columns.Count;
             }

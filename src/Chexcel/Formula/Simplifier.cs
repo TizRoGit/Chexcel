@@ -169,7 +169,7 @@ namespace Chexcel.Formula
                 new Result { Text = Literal(v, Options.ReadableNumbers), Const = new Folded(v), Changed = changed };
 
             public Result Simp(Node n)
-            {
+            { Deep.Check();
                 switch (n)
                 {
                     case LiteralNode lit:
@@ -246,7 +246,7 @@ namespace Chexcel.Formula
             }
 
             private Result Binary(BinaryNode b)
-            {
+            { Deep.Check();
                 bool rangeOp = b.Op == ":" || b.Op == " " || b.Op == ",";
                 if (rangeOp) _keepRefs++;
                 Result l, r;
@@ -283,7 +283,7 @@ namespace Chexcel.Formula
             }
 
             private Result Function(FunctionNode fn)
-            {
+            { Deep.Check();
                 int n = fn.Args.Count;
                 if (Lookups.Contains(fn.Name) && (Options.ResolveLookups || ValuesHere))
                 {

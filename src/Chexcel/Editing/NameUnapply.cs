@@ -36,7 +36,7 @@ namespace Chexcel.Editing
             int arrays = 0;
             foreach (Excel.Worksheet ws in wb.Worksheets)
             {
-                var ur = ws.UsedRange;
+                var ur = Infrastructure.Used.Readable(ws);
                 if (Convert.ToInt64(ur.CountLarge) > 5_000_000) { Log.Info("Unapply names: skipped huge sheet " + ws.Name); continue; }
                 var f = CellSnapshot.As2D(CellSnapshot.GetFormula2(ur));
                 int rows = f.GetLength(0), cols = f.GetLength(1);

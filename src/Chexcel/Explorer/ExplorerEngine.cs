@@ -371,7 +371,7 @@ namespace Chexcel.Explorer
         // ======================= expressions =======================
 
         private ExplorerNode Expr(Node ast, CellContext ctx, string info)
-        {
+        { Deep.Check();
             // @Range (implicit intersection): the one cell the formula uses, not the whole range.
             if (ast is UnaryNode at && at.Op == "@")
             {
@@ -561,7 +561,7 @@ namespace Chexcel.Explorer
         /// range) that MIN/MAX picked, or the cell a reference-returning function (INDEX, XLOOKUP, OFFSET…) gives.
         /// </summary>
         private NavTarget SourceOf(Node ast, CellContext ctx, int depth = 0)
-        {
+        { Deep.Check();
             if (ast == null || depth > 10) return null;
             try
             {
@@ -836,6 +836,7 @@ namespace Chexcel.Explorer
             var list = new List<(Node, string, string)>();
             void Walk(Node n, string opBefore)
             {
+                Deep.Check();
                 if (n is BinaryNode bb && OpClass(bb.Op) == cls && cls != 0)
                 {
                     Walk(bb.Left, opBefore);
@@ -1000,7 +1001,7 @@ namespace Chexcel.Explorer
         private List<ExplorerNode> RangeCells(Excel.Range rng)
         {
             var ws = (Excel.Worksheet)rng.Worksheet;
-            var used = _app.Intersect(rng, ws.UsedRange);
+            var used = _app.Intersect(rng, Infrastructure.Used.Content(ws));
             var kids = new List<ExplorerNode>();
             if (used == null) return kids;
 
@@ -1183,7 +1184,7 @@ namespace Chexcel.Explorer
 
         /// <summary>Evaluates a sub-expression in the context of its sheet. Returns null when it cannot be evaluated standalone.</summary>
         private object Evaluate(Node ast, CellContext ctx)
-        {
+        { Deep.Check();
             if (ctx.Formula == null) return null;
             string text = ast.TextIn(ctx.Formula);
             if (text.Length == 0 || text.Length > MaxEvalLength) return null;

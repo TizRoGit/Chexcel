@@ -34,7 +34,9 @@ namespace Chexcel.Formula
             _result = result;
         }
 
-        public static ParseResult Parse(string formula)
+        public static ParseResult Parse(string formula) => Deep.Run(() => ParseCore(formula));
+
+        private static ParseResult ParseCore(string formula)
         {
             formula = formula ?? "";
             var tokens = Tokenizer.Tokenize(formula);
@@ -79,7 +81,7 @@ namespace Chexcel.Formula
         // ---------------- expressions ----------------
 
         private Node ParseExpr(int rbp, bool allowUnion)
-        {
+        { Deep.Check();
             var left = ParsePrefix(allowUnion);
             while (true)
             {
@@ -152,7 +154,7 @@ namespace Chexcel.Formula
         }
 
         private Node ParsePrefix(bool allowUnion)
-        {
+        { Deep.Check();
             SkipWs();
             if (_p >= _t.Count)
             {
@@ -223,7 +225,7 @@ namespace Chexcel.Formula
         }
 
         private Node ParseFunction()
-        {
+        { Deep.Check();
             var nameTok = _t[_p++];
             var fn = new FunctionNode { RawName = nameTok.Text, Name = NormaliseFunctionName(nameTok.Text), Start = nameTok.Start };
 
@@ -278,7 +280,7 @@ namespace Chexcel.Formula
         }
 
         private Node ParseArray()
-        {
+        { Deep.Check();
             var open = _t[_p++];
             var arr = new ArrayNode { Start = open.Start };
             var row = new List<Node>();

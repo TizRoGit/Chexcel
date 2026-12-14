@@ -36,6 +36,7 @@ namespace Chexcel.Formula
         {
             string Go(Node n)
             {
+                Deep.Check();
                 var replaced = sub(n, Go);
                 if (replaced != null) return replaced;
                 var kids = n.Children.OrderBy(c => c.Start).ToList();

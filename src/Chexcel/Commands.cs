@@ -95,6 +95,10 @@ namespace Chexcel
         [ExcelCommand(Name = "Chexcel_SelfTest")]
         public static void SelfTest() => Safe(Dependencies.SelfTest.Run);
 
+        /// <summary>Developer check: direct precedents and dependents of every cell against Excel's own.</summary>
+        [ExcelCommand(Name = "Chexcel_DepCheck")]
+        public static void DepCheck() => Safe(Dependencies.DepCheck.Run);
+
         /// <summary>
         /// Developer aid: reads Office icon names (imageMso), one per line, from chexcel-imagemso.txt next to the .xll and
         /// draws them into chexcel-imagemso.png there. Names Office doesn't know go to chexcel-imagemso-missing.txt.
@@ -354,9 +358,30 @@ namespace Chexcel
 
         // ---- helpers ----
 
+        private static bool ActiveSheetProtected()
+        {
+            try { return App.ActiveSheet is Worksheet ws && (ws.ProtectContents || ws.ProtectDrawingObjects || ws.ProtectScenarios); }
+            catch { return false; }
+        }
+
         internal static void Safe(System.Action action)
         {
             try { action(); }
+            catch (System.Runtime.InteropServices.COMException ex) when (ex.HResult == unchecked((int)0x800A03EC) && ActiveSheetProtected())
+            {
+                Log.Info("Command stopped: the sheet is protected (" + ex.Message + ")");
+                try { App.StatusBar = "Chexcel: this sheet is protected, so the command can't change it. Unprotect it (Review > Unprotect Sheet) and try again."; } catch { }
+            }
+            catch (Infrastructure.TooLargeException ex)
+            {
+                Log.Info("Command stopped: " + ex.Message);
+                try { App.StatusBar = "Chexcel: " + ex.Message; } catch { }
+            }
+            catch (Exception ex) when (ex is InsufficientExecutionStackException || ex.InnerException is InsufficientExecutionStackException)
+            {
+                Log.Info("Command stopped: a formula is nested too deeply (" + ex.GetType().Name + ")");
+                try { App.StatusBar = "Chexcel: this formula is nested too deeply for this command."; } catch { }
+            }
             catch (Exception ex)
             {
                 Log.Error("Command failed", ex);

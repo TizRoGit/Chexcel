@@ -48,8 +48,8 @@ namespace Chexcel.Editing
             var wb = (Excel.Workbook)ws.Parent;
             Excel.Range target = App.Selection as Excel.Range;
             if (target == null) return;
-            if (target.CountLarge <= 1) target = ws.UsedRange;
-            else target = App.Intersect(target, ws.UsedRange);
+            if (target.CountLarge <= 1) target = Infrastructure.Used.Readable(ws);
+            else target = App.Intersect(target, Infrastructure.Used.Readable(ws));
             if (target == null) return;
 
             var names = FormulaMap.NameTargets(wb, ws.Name);

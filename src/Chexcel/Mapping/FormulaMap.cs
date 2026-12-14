@@ -121,7 +121,7 @@ namespace Chexcel.Mapping
             var changes = new List<(int, int, int, int)>();
             var cache = new Dictionary<string, MapCategory>(StringComparer.Ordinal);
 
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             int row0 = ur.Row, col0 = ur.Column, rows = ur.Rows.Count, cols = ur.Columns.Count;
             int rowsPerChunk = Math.Max(1, MaxChunkCells / Math.Max(1, cols));
             for (int r = row0; r < row0 + rows; r += rowsPerChunk)

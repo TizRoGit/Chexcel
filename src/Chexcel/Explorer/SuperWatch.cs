@@ -165,7 +165,7 @@ namespace Chexcel.Explorer
                 Excel.Range a = area;
                 try
                 {
-                    var used = ws.UsedRange;
+                    var used = Infrastructure.Used.Content(ws);
                     if (Convert.ToDouble(area.CountLarge) > 100000) a = App.Intersect(area, used);
                 }
                 catch { }

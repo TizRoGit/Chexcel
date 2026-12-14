@@ -46,7 +46,10 @@ namespace Chexcel.Mapping
         /// What a formula refers to: another workbook, another sheet, and whether it embeds a hardcoded number
         /// (=A1*1.05, or a formula with no references but a number such as =5*12).
         /// </summary>
-        public static (bool External, bool OffSheet, bool Hardcoded) Flags(string formula, string sheet, Func<string, (bool External, string Sheet)> nameTarget)
+        public static (bool External, bool OffSheet, bool Hardcoded) Flags(string formula, string sheet, Func<string, (bool External, string Sheet)> nameTarget) =>
+            Deep.Run(() => FlagsCore(formula, sheet, nameTarget));
+
+        private static (bool External, bool OffSheet, bool Hardcoded) FlagsCore(string formula, string sheet, Func<string, (bool External, string Sheet)> nameTarget)
         {
             var parse = Parser.Parse(formula);
             bool external = false, offSheet = false, anyRef = false, hardcode = false;
@@ -59,7 +62,7 @@ namespace Chexcel.Mapping
 
         private static void Walk(Node n, FunctionNode parentFn, int argIndex, string sheet, Func<string, (bool, string)> nameTarget,
                                  ref bool external, ref bool offSheet, ref bool anyRef, ref bool hardcode)
-        {
+        { Formula.Deep.Check();
             switch (n)
             {
                 case RefNode r:
@@ -103,13 +106,16 @@ namespace Chexcel.Mapping
         }
 
         /// <summary>The hardcoded numbers in a formula, as written (e.g. "1.05", "12"); structural 0, 1 and arguments excluded.</summary>
-        public static List<string> HardcodedNumbers(string formula)
+        public static List<string> HardcodedNumbers(string formula) => Deep.Run(() => HardcodedNumbersCore(formula));
+
+        private static List<string> HardcodedNumbersCore(string formula)
         {
             var found = new List<string>();
             var parse = Parser.Parse(formula);
             if (!parse.Ok) return found;
             void Collect(Node n, FunctionNode fn, int arg)
             {
+                Deep.Check();
                 switch (n)
                 {
                     case LiteralNode lit when lit.Kind == LiteralKind.Number:

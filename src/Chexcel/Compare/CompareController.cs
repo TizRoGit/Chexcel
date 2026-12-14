@@ -286,7 +286,7 @@ namespace Chexcel.Compare
 
         private static SheetContent Read(Excel.Worksheet ws)
         {
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             var s = new SheetContent { Name = ws.Name, Row0 = ur.Row, Col0 = ur.Column };
             object[,] values = Editing.CellSnapshot.As2D(ur.Value2);
             object raw;

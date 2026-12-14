@@ -87,7 +87,7 @@ namespace Chexcel.Editing
         private static void Transform(string what, Func<string, object, object> change)
         {
             if (!(App.ActiveSheet is Excel.Worksheet ws) || !(App.Selection is Excel.Range sel)) return;
-            var target = sel.CountLarge <= 1 ? sel : App.Intersect(sel, ws.UsedRange);
+            var target = sel.CountLarge <= 1 ? sel : App.Intersect(sel, Infrastructure.Used.Content(ws));
             if (target == null) return;
             var areas = target.Areas.Cast<Excel.Range>().ToList();
             if (areas.Sum(a => (long)a.CountLarge) > 1_000_000) { App.StatusBar = "Chexcel: selection too large."; return; }

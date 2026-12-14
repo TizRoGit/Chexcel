@@ -39,7 +39,7 @@ namespace Chexcel.Editing
         {
             var wb = (Excel.Workbook)ws.Parent;
             if (LastStart.TryGetValue(Key(wb, ws.Name), out var last)) return last;
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             int row0 = ur.Row, col0 = ur.Column;
             if (ur.Rows.Count > 5000 || ur.Columns.Count > 2000) return (row0, col0);
             var values = CellSnapshot.As2D(ur.Value2);
@@ -198,7 +198,7 @@ namespace Chexcel.Editing
         {
             string live = Quote(liveSheet.Name), pasted = Quote(pastedName);
             int count = 0;
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             foreach (var block in Blocks(ws))
             {
                 if (block.HasFormula is bool hf && !hf) continue;
@@ -264,7 +264,7 @@ namespace Chexcel.Editing
 
         private static System.Collections.Generic.IEnumerable<Excel.Range> Blocks(Excel.Worksheet ws)
         {
-            var ur = ws.UsedRange;
+            var ur = Infrastructure.Used.Readable(ws);
             int row0 = ur.Row, col0 = ur.Column, rows = ur.Rows.Count, cols = ur.Columns.Count;
             int rowsPerChunk = Math.Max(1, MaxChunkCells / Math.Max(1, cols));
             for (int r = row0; r < row0 + rows; r += rowsPerChunk)

@@ -143,7 +143,7 @@ namespace Chexcel.Dependencies
                 g.RepFormula = a1;
                 var parse = Parser.Parse(a1);
                 if (!parse.Ok) g.ParseFailed = true;
-                Extract(parse.Root, g, null);
+                Deep.Run(() => { g.Refs.Clear(); g.Names.Clear(); Extract(parse.Root, g, null); return 0; });
                 _groupsById[g.Id] = g;
             }
             _groupsBySheet[Keys.Sheet(book, sheet)] = list;
@@ -151,7 +151,7 @@ namespace Chexcel.Dependencies
         }
 
         private void Extract(Node n, FormulaGroup g, HashSet<string> locals)
-        {
+        { Deep.Check();
             switch (n)
             {
                 case RefNode r:

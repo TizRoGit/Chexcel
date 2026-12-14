@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Stability and correctness fixes from stress testing.
+
+- **No more Excel crash on deeply nested formulas.** A formula with hundreds of nested operators or brackets (Excel accepts over a thousand), or a very long chain such as `=A1+A2+…+A2000`, could overflow the stack and close Excel. Such formulas are now read in full. A command that still can't handle one (such as Simplify) says so in the status bar instead of crashing.
+- **Precedents, Dependents, Drill down and Drill up work on sheets with very long formulas.** Excel refuses to give a whole sheet's formulas in R1C1 form when one of them would be over 8,192 characters. That stopped the sheet being indexed at all; such a cell is now read on its own.
+- **Sheets whose used range reaches far beyond the data** (a stray value or format near the sheet's last cell) no longer make commands crawl or run out of memory. Only the area that holds something is read. If content really is spread over billions of cells, the command says so and points to Ctrl+End.
+- **Commands on a protected sheet** say the sheet is protected, instead of failing with an Excel error code.
+- **Export for AI**: dates in typed-in data tables are shown as dates (`46083 (2026-03-02)`), with no meaningless total; empty sheets are listed on one line instead of a section each.
+- **Compare**:
+  - An inserted column is recognised even on small sheets where an edit in the same revision changed much of a column. It was sometimes reported as every row changing in that column, with the real edits further right missed.
+  - A row deleted and an unrelated row inserted in the same place are reported as a deletion and an insertion, not as one row whose cells all changed.
+
 ## 1.2.2
 
 - **Precedents and Dependents of a range.** With more than one cell selected, Precedents lists the cells outside the selection that its formulas refer to, and Dependents lists the formulas outside it that use it, each with row label and value (cells next to each other in a row are one line). One cell still opens the explorer.

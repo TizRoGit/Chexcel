@@ -45,7 +45,7 @@ namespace Chexcel.Audit
             if (!IsError((object)start.Value2, out string _))
             {
                 // Not an error: look for the first error in the selection, then on the sheet.
-                var found = FirstErrorIn(App.Selection as Excel.Range) ?? FirstErrorIn(((Excel.Worksheet)start.Worksheet).UsedRange);
+                var found = FirstErrorIn(App.Selection as Excel.Range) ?? FirstErrorIn(Infrastructure.Used.Content(((Excel.Worksheet)start.Worksheet)));
                 if (found == null)
                 {
                     App.StatusBar = "Chexcel: no error values on this sheet. Select a cell showing #N/A, #DIV/0!, #REF!… and run Trace Error.";
@@ -118,7 +118,7 @@ namespace Chexcel.Audit
         /// (which IFERROR absorbs) is not followed. Parts Excel cannot evaluate on their own are followed to be safe.
         /// </summary>
         private static IEnumerable<Excel.Range> ErrorPrecedents(Node root, string formula, Excel.Worksheet ws, Step step, ref string nameError)
-        {
+        { Deep.Check();
             var result = new List<Excel.Range>();
             var stack = new Stack<Node>();
             stack.Push(root);
@@ -199,7 +199,7 @@ namespace Chexcel.Audit
                     Excel.Range part = area;
                     if ((long)area.Rows.Count * area.Columns.Count > 1)
                     {
-                        part = App.Intersect(area, ws.UsedRange);
+                        part = App.Intersect(area, Infrastructure.Used.Content(ws));
                         if (part == null) continue;
                     }
                     if ((long)part.Rows.Count * part.Columns.Count > MaxScan) continue;

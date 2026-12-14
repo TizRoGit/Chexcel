@@ -36,7 +36,7 @@ namespace Chexcel.Explorer
             var blocks = new List<object[,]>();
             try
             {
-                var ur = ws.UsedRange;
+                var ur = Infrastructure.Used.Content(ws);
                 int top = ur.Row, rows = ur.Rows.Count, lastCol = ur.Column + ur.Columns.Count - 1;
                 int width = Math.Min(lastCol, MaxProfileCols);
                 if (width >= 1 && rows >= 1)
