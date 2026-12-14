@@ -372,6 +372,163 @@ namespace Chexcel.Audit
             });
         }
 
+        // ===================== precedents / dependents of a range =====================
+
+        /// <summary>
+        /// When more than one cell is selected: the selection's precedents outside it (cells its formulas refer to), or its
+        /// dependents outside it (formulas that refer to it), as a list. One rectangular range only: with several, the
+        /// first is used. Returns false when a single cell is selected (the explorer handles that).
+        /// </summary>
+        public static bool TraceRange(ExplorerMode mode)
+        {
+            var sel = App.Selection as Excel.Range;
+            if (sel == null || Convert.ToInt64(sel.CountLarge) < 2) return false;
+            var first = sel.Areas[1];
+            if (Convert.ToInt64(first.CountLarge) < 2) return false;
+            var ws = (Excel.Worksheet)first.Worksheet;
+            var wb = (Excel.Workbook)ws.Parent;
+            string book = wb.Name, sheet = ws.Name;
+            int r1 = first.Row, c1 = first.Column, r2 = r1 + first.Rows.Count - 1, c2 = c1 + first.Columns.Count - 1;
+            // A whole-column or whole-row selection: only the part with content.
+            var ur = ws.UsedRange;
+            r2 = Math.Min(r2, ur.Row + ur.Rows.Count - 1); c2 = Math.Min(c2, ur.Column + ur.Columns.Count - 1);
+            if (r2 < r1 || c2 < c1) { App.StatusBar = "Chexcel: the selection is empty."; return true; }
+            var selArea = A1Area.FromRange(r1, c1, r2, c2);
+            string selText = $"{sheet}!{selArea.ToAddress()}";
+            bool Inside(string b, string s, int r, int c) =>
+                string.Equals(b, book, StringComparison.OrdinalIgnoreCase) && string.Equals(s, sheet, StringComparison.OrdinalIgnoreCase) && selArea.Contains(r, c);
+
+            var sw = Stopwatch.StartNew();
+            App.StatusBar = "Chexcel: indexing…";
+            IndexManager.EnsureFresh(book, dynamic: false);
+            var idx = IndexManager.Index;
+            var rows = new List<ResultRow>();
+            string subtitle, extra = sel.Areas.Count > 1 ? " Only the first of the selected ranges is traced." : "";
+
+            // Labels and values: each sheet's used range read once.
+            var snaps = new Dictionary<string, (int R0, int C0, object[,] V, Excel.Worksheet Ws)>(StringComparer.OrdinalIgnoreCase);
+            (int R0, int C0, object[,] V, Excel.Worksheet Ws)? Snap(string b, string s)
+            {
+                string key = b + "|" + s;
+                if (snaps.TryGetValue(key, out var sn)) return sn;
+                try
+                {
+                    var w = (Excel.Worksheet)App.Workbooks[b].Worksheets[s];
+                    var u = w.UsedRange;
+                    if ((long)u.Rows.Count * u.Columns.Count > 5_000_000) return null;
+                    return snaps[key] = (u.Row, u.Column, Editing.CellSnapshot.As2D(u.Value2), w);
+                }
+                catch { return null; }
+            }
+            ResultRow Line(string b, string s, A1Area a, string count, string extraCol)
+            {
+                string label = "", value = "";
+                var sn = Snap(b, s);
+                if (sn != null)
+                {
+                    var (r0, c0, v, w) = sn.Value;
+                    int i = a.Row1 - r0 + 1, j = a.Col1 - c0 + 1;
+                    bool inRange = i >= 1 && i <= v.GetLength(0);
+                    label = Explorer.SheetLabels.RowLabel(w, a.Col1, col => inRange && col >= c0 && col < c0 + v.GetLength(1) ? v[i, col - c0 + 1] : null);
+                    if (a.IsSingleCell && inRange && j >= 1 && j <= v.GetLength(1)) value = Shown(w, a.Row1, a.Col1, v[i, j]);
+                }
+                string where = string.Equals(b, book, StringComparison.OrdinalIgnoreCase) ? s : $"[{b}]{s}";
+                return new ResultRow
+                {
+                    Cells = new[] { where, a.ToAddress(), label, count, value, extraCol },
+                    Target = new NavTarget { Workbook = b, Sheet = s, Address = a.ToAddress() },
+                };
+            }
+            // Single cells merged into runs along a row: (book, sheet, row) → sorted columns.
+            IEnumerable<(string B, string S, A1Area A)> Runs(IEnumerable<(string B, string S, int R, int C)> cells) =>
+                cells.Distinct().GroupBy(x => (x.B.ToUpperInvariant(), x.S.ToUpperInvariant(), x.R))
+                     .SelectMany(g =>
+                     {
+                         var cols = g.Select(x => x.C).OrderBy(c => c).ToList();
+                         var list = new List<(string, string, A1Area)>();
+                         var any = g.First();
+                         for (int k = 0; k < cols.Count;)
+                         {
+                             int e = k; while (e + 1 < cols.Count && cols[e + 1] == cols[e] + 1) e++;
+                             list.Add((any.B, any.S, A1Area.FromRange(any.R, cols[k], any.R, cols[e])));
+                             k = e + 1;
+                         }
+                         return list;
+                     });
+            var order = new List<string>();
+            foreach (Excel.Worksheet w in wb.Worksheets) order.Add(w.Name);
+            int Rank(string b, string s) => string.Equals(b, book, StringComparison.OrdinalIgnoreCase)
+                ? Math.Max(0, order.FindIndex(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase))) : int.MaxValue;
+
+            if (mode == ExplorerMode.Precedents)
+            {
+                var singles = new List<(string, string, int, int)>();
+                var ranges = new Dictionary<(string, string, string), (string B, string S, A1Area A, int Uses)>();
+                int formulas = 0, unresolved = 0;
+                var ext = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (r, c) in idx.FormulaCellsIn(book, sheet, selArea).ToList())
+                {
+                    var p = idx.Precedents(book, sheet, r, c, includeDynamic: false);
+                    if (p == null) continue;
+                    formulas++;
+                    if (p.Group.Dynamic) unresolved++;
+                    foreach (var (b, s, a) in p.Areas)
+                    {
+                        if (!idx.HasSheet(b, s)) { ext.Add(string.Equals(b, book, StringComparison.OrdinalIgnoreCase) ? s : $"[{b}]{s}"); }
+                        bool sameSheet = string.Equals(b, book, StringComparison.OrdinalIgnoreCase) && string.Equals(s, sheet, StringComparison.OrdinalIgnoreCase);
+                        if (sameSheet && selArea.Contains(a.Row1, a.Col1) && selArea.Contains(a.Row2, a.Col2)) continue; // all inside
+                        if (a.IsSingleCell) { singles.Add((b, s, a.Row1, a.Col1)); continue; }
+                        var key = (b.ToUpperInvariant(), s.ToUpperInvariant(), a.ToAddress());
+                        ranges[key] = ranges.TryGetValue(key, out var x) ? (x.B, x.S, x.A, x.Uses + 1) : (b, s, a, 1);
+                    }
+                }
+                var lines = Runs(singles).Select(x => (x.B, x.S, x.A, Note: ""))
+                    .Concat(ranges.Values.Select(x => (x.B, x.S, x.A, Note: string.Equals(x.B, book, StringComparison.OrdinalIgnoreCase) && string.Equals(x.S, sheet, StringComparison.OrdinalIgnoreCase) && selArea.Intersects(x.A) ? "Range, partly inside the selection" : "Range")))
+                    .OrderBy(x => Rank(x.B, x.S)).ThenBy(x => x.S, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.A.Row1).ThenBy(x => x.A.Col1).ToList();
+                foreach (var l in lines.Take(MaxRows))
+                    rows.Add(Line(l.B, l.S, l.A, ((long)(l.A.Row2 - l.A.Row1 + 1) * (l.A.Col2 - l.A.Col1 + 1)).ToString("N0"), l.Note));
+                foreach (var e in ext) rows.Add(new ResultRow { Cells = new[] { e, "", "", "", "", "Other workbook or missing sheet: not followed" } });
+                int sheetsN = lines.Select(x => x.B + "|" + x.S).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                subtitle = formulas == 0
+                    ? $"{selText} holds no formulas, so it has no precedents."
+                    : $"The {formulas:N0} formula{(formulas == 1 ? "" : "s")} in {selText} refer to {lines.Count:N0} range{(lines.Count == 1 ? "" : "s")} outside it, on {sheetsN:N0} sheet{(sheetsN == 1 ? "" : "s")}. Cells next to each other in a row are one line."
+                      + (unresolved > 0 ? $" {unresolved:N0} use OFFSET / INDIRECT, whose targets aren't listed (the explorer's Include indirect follows them for one cell)." : "");
+            }
+            else
+            {
+                var hits = idx.Dependents(book, sheet, selArea, int.MaxValue, includeDynamic: false)
+                              .Where(h => !Inside(h.Book, h.Sheet, h.Row, h.Col)).ToList();
+                var lines = Runs(hits.Select(h => (h.Book, h.Sheet, h.Row, h.Col)))
+                    .OrderBy(x => Rank(x.B, x.S)).ThenBy(x => x.S, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.A.Row1).ThenBy(x => x.A.Col1).ToList();
+                foreach (var l in lines.Take(MaxRows))
+                {
+                    string formula = "";
+                    var g = idx.GroupAt(l.B, l.S, l.A.Row1, l.A.Col1);
+                    if (g != null) { try { formula = Explorer.ExplorerEngine.GetFormula2((Excel.Range)((Excel.Worksheet)App.Workbooks[l.B].Worksheets[l.S]).Cells[l.A.Row1, l.A.Col1]); } catch { formula = g.RepFormula; } }
+                    rows.Add(Line(l.B, l.S, l.A, ((long)(l.A.Col2 - l.A.Col1 + 1)).ToString("N0"), formula));
+                }
+                int sheetsN = lines.Select(x => x.B + "|" + x.S).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                subtitle = hits.Count == 0
+                    ? $"No formula outside {selText} uses it."
+                    : $"{hits.Count:N0} formula{(hits.Count == 1 ? "" : "s")} outside {selText} use it ({lines.Count:N0} run{(lines.Count == 1 ? "" : "s")} on {sheetsN:N0} sheet{(sheetsN == 1 ? "" : "s")}). Cells next to each other in a row are one line. OFFSET / INDIRECT are not followed.";
+            }
+            App.StatusBar = false;
+            Log.Info($"Trace {mode} of {selText}: {rows.Count:N0} lines, {sw.ElapsedMilliseconds} ms");
+            Show(new ResultSpec
+            {
+                Key = mode == ExplorerMode.Precedents ? "rangeprec" : "rangedep",
+                Title = mode == ExplorerMode.Precedents ? "Precedents of the selection" : "Dependents of the selection",
+                Subtitle = subtitle + extra,
+                Columns = mode == ExplorerMode.Precedents
+                    ? new[] { "Sheet", "Cells", "Row label", "Count", "Value", "Note" }
+                    : new[] { "Sheet", "Cells", "Row label", "Count", "Value", "Formula" },
+                Widths = new double[] { 110, 100, 240, 60, 110, 300 },
+                Rows = rows,
+                FollowSelection = true,
+            });
+            return true;
+        }
+
         // ===================== drill up =====================
 
         /// <summary>

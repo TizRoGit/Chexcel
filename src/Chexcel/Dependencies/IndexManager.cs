@@ -28,6 +28,8 @@ namespace Chexcel.Dependencies
         private static readonly HashSet<(string Book, string Sheet)> _dirtySheets = new HashSet<(string, string)>();
         private static readonly Dictionary<string, string> _sheetSignature = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, DateTime> _namesRead = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Sheets whose OFFSET / INDIRECT / spill targets have been worked out since the sheet was last indexed.</summary>
+        private static readonly HashSet<(string Book, string Sheet)> _dynamicDone = new HashSet<(string, string)>();
         private static Excel.Application _app; // strong reference keeps the event sink alive
         /// <summary>Time since the current index build started; the status bar shows progress only once it is slow.</summary>
         private static readonly Stopwatch _buildClock = new Stopwatch();
@@ -43,7 +45,8 @@ namespace Chexcel.Dependencies
             _app = App;
             _app.SheetChange += OnSheetChange;
             _app.WorkbookNewSheet += (wb, sh) => _dirtyBooks.Add(wb.Name);
-            _app.WorkbookAfterSave += (wb, ok) => _dirtyBooks.Add(wb.Name); // Save As can rename the workbook
+            // Saving changes nothing the index holds. Save As renames the workbook: the new name isn't indexed yet, so it
+            // is built when needed, and the old name is dropped as closed.
         }
 
         private static void OnSheetChange(object sh, Excel.Range target)
@@ -63,8 +66,19 @@ namespace Chexcel.Dependencies
             }
         }
 
-        /// <summary>Brings the index up to date for every open workbook.</summary>
-        public static void EnsureFresh()
+        /// <summary>
+        /// Brings the index up to date for the active workbook (and open workbooks linking to it), with OFFSET / INDIRECT
+        /// targets worked out.
+        /// </summary>
+        public static void EnsureFresh() => EnsureFresh(null, dynamic: true);
+
+        /// <summary>
+        /// Brings the index up to date for <paramref name="focusBook"/> (null: the active workbook) and the open workbooks
+        /// that link to it: the only places its dependents can be. Other open workbooks are left alone.
+        /// <paramref name="dynamic"/>: also work out where OFFSET / INDIRECT / spill references point now (slow on models
+        /// that use many: Excel evaluates each one).
+        /// </summary>
+        public static void EnsureFresh(string focusBook, bool dynamic)
         {
             var open = new Dictionary<string, Excel.Workbook>(StringComparer.OrdinalIgnoreCase);
             foreach (Excel.Workbook wb in App.Workbooks) open[wb.Name] = wb;
@@ -73,12 +87,16 @@ namespace Chexcel.Dependencies
             {
                 _index.RemoveBook(gone);
                 _builtBooks.Remove(gone);
+                _dynamicDone.RemoveWhere(d => string.Equals(d.Book, gone, StringComparison.OrdinalIgnoreCase));
             }
 
+            if (focusBook == null) { try { focusBook = App.ActiveWorkbook?.Name; } catch { } }
             foreach (var kv in open)
             {
                 var wb = kv.Value;
                 string book = kv.Key;
+                if (focusBook != null && !string.Equals(book, focusBook, StringComparison.OrdinalIgnoreCase) &&
+                    !(open.TryGetValue(focusBook, out var focus) && LinksTo(wb, focus))) continue;
                 string signature = SheetSignature(wb);
                 bool rebuild = !_builtBooks.Contains(book) || _dirtyBooks.Contains(book) ||
                                !_sheetSignature.TryGetValue(book, out var oldSig) || oldSig != signature;
@@ -100,11 +118,52 @@ namespace Chexcel.Dependencies
                     _namesRead[book] = DateTime.UtcNow;
                 }
             }
+
+            if (dynamic) ResolveStaleDynamic(focusBook, open);
+        }
+
+        /// <summary>Whether a workbook's formulas link to another open workbook.</summary>
+        private static bool LinksTo(Excel.Workbook wb, Excel.Workbook target)
+        {
+            try
+            {
+                if (!(wb.LinkSources(Excel.XlLink.xlExcelLinks) is Array links)) return false;
+                string full = target.FullName, name = target.Name;
+                foreach (var l in links)
+                    if (l is string s && (string.Equals(s, full, StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(System.IO.Path.GetFileName(s), name, StringComparison.OrdinalIgnoreCase))) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>Works out OFFSET / INDIRECT targets on the indexed sheets not done since they were last indexed.</summary>
+        private static void ResolveStaleDynamic(string focusBook, Dictionary<string, Excel.Workbook> open)
+        {
+            var sw = Stopwatch.StartNew();
+            int sheets = 0;
+            foreach (var book in _builtBooks.ToList())
+            {
+                if (!open.TryGetValue(book, out var wb)) continue;
+                foreach (Excel.Worksheet ws in wb.Worksheets)
+                {
+                    if (_dynamicDone.Contains((book.ToUpperInvariant(), ws.Name.ToUpperInvariant()))) continue;
+                    if (_index.DynamicCells(book, ws.Name).Any())
+                    {
+                        try { App.StatusBar = $"Chexcel: finding OFFSET / INDIRECT targets on {ws.Name}…"; _statusShown = true; } catch { }
+                        try { ResolveDynamic(book, ws); sheets++; }
+                        catch (Exception ex) { Log.Error("Resolving indirect references on " + ws.Name, ex); }
+                    }
+                    _dynamicDone.Add((book.ToUpperInvariant(), ws.Name.ToUpperInvariant()));
+                }
+            }
+            if (_statusShown) { _statusShown = false; try { App.StatusBar = false; } catch { } }
+            if (sheets > 0) Log.Info($"OFFSET / INDIRECT targets on {sheets} sheet(s): {sw.ElapsedMilliseconds} ms");
         }
 
         public static List<DependentHit> Dependents(NavTarget t, bool includeDynamic = true)
         {
-            EnsureFresh();
+            EnsureFresh(t.Workbook, dynamic: false); // Include indirect refreshes the targets itself (RefreshDynamic)
             if (!A1Area.TryParse(t.Address.Replace("$", ""), out var area)) return new List<DependentHit>();
             return _index.Dependents(t.Workbook, t.Sheet, area, int.MaxValue, includeDynamic);
         }
@@ -115,7 +174,7 @@ namespace Chexcel.Dependencies
         /// </summary>
         public static void RefreshDynamic()
         {
-            EnsureFresh();
+            EnsureFresh(null, dynamic: false); // targets are worked out below, all of them afresh
             var sw = Stopwatch.StartNew();
             foreach (Excel.Workbook wb in App.Workbooks)
             {
@@ -123,7 +182,7 @@ namespace Chexcel.Dependencies
                 if (!_builtBooks.Contains(book)) continue;
                 foreach (Excel.Worksheet ws in wb.Worksheets)
                 {
-                    try { ResolveDynamic(book, ws); }
+                    try { ResolveDynamic(book, ws); _dynamicDone.Add((book.ToUpperInvariant(), ws.Name.ToUpperInvariant())); }
                     catch (Exception ex) { Log.Error("Refreshing indirect references on " + ws.Name, ex); }
                 }
             }
@@ -189,11 +248,11 @@ namespace Chexcel.Dependencies
 
             long read = sw.ElapsedMilliseconds;
             _index.BuildSheet(book, sheet, chunks, (r, c) => ExplorerEngine.GetFormula2((Excel.Range)ws.Cells[r, c]));
-            long parsed = sw.ElapsedMilliseconds;
-            ResolveDynamic(book, ws);
+            // OFFSET / INDIRECT targets are worked out later, only when something needs them (see EnsureFresh).
+            _index.ClearDynamic(book, sheet);
+            _dynamicDone.Remove((book.ToUpperInvariant(), sheet.ToUpperInvariant()));
             if (sw.ElapsedMilliseconds > 200)
-                Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms " +
-                         $"(read {read}, groups {parsed - read}, OFFSET/INDIRECT {sw.ElapsedMilliseconds - parsed})");
+                Log.Info($"  {sheet}: {_index.Groups(book, sheet).Sum(g => g.Cells):N0} formulas, {sw.ElapsedMilliseconds} ms (read {read})");
         }
 
         private static object[,] ReadR1C1(Excel.Range rng)

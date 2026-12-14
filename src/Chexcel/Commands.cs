@@ -80,10 +80,16 @@ namespace Chexcel
         private static Application App => (Application)ExcelDnaUtil.Application;
 
         [ExcelCommand(Name = CommandIds.ExplorePrecedents)]
-        public static void ExplorePrecedents() => Safe(() => Explorer.ExplorerController.Show(Explorer.ExplorerMode.Precedents));
+        public static void ExplorePrecedents() => Safe(() =>
+        {
+            if (!Audit.AuditTools.TraceRange(Explorer.ExplorerMode.Precedents)) Explorer.ExplorerController.Show(Explorer.ExplorerMode.Precedents);
+        });
 
         [ExcelCommand(Name = CommandIds.ExploreDependents)]
-        public static void ExploreDependents() => Safe(() => Explorer.ExplorerController.Show(Explorer.ExplorerMode.Dependents));
+        public static void ExploreDependents() => Safe(() =>
+        {
+            if (!Audit.AuditTools.TraceRange(Explorer.ExplorerMode.Dependents)) Explorer.ExplorerController.Show(Explorer.ExplorerMode.Dependents);
+        });
 
         /// <summary>Developer check: compares the dependency index with Excel's own DirectDependents. Results in the log.</summary>
         [ExcelCommand(Name = "Chexcel_SelfTest")]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2
+
+- **Precedents and Dependents of a range.** With more than one cell selected, Precedents lists the cells outside the selection that its formulas refer to, and Dependents lists the formulas outside it that use it, each with row label and value (cells next to each other in a row are one line). One cell still opens the explorer.
+- **Dependents open much faster on large models.** The first Dependents no longer waits for:
+  - working out every OFFSET / INDIRECT target in the workbook (now done only when Include indirect is ticked, or for tools that need them such as Drill down and Unused inputs);
+  - indexing other open workbooks that don't link to this one;
+  - re-indexing after each save.
+
 ## 1.2.1
 
 - **Drill up** (Explore group): the opposite of Drill down. Every final output the selected cells feed, following the formulas that use them forward across sheets and names, to the formulas nothing else uses (dashboard figures, totals, checks). Listed with row label, value and formula. Charts, conditional formats and data validation don't count as uses.

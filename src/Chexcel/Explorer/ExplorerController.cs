@@ -52,7 +52,7 @@ namespace Chexcel.Explorer
             ExcelAsyncUtil.QueueAsMacro(() =>
             {
                 _prewarmQueued = false;
-                try { IndexManager.EnsureFresh(); }
+                try { IndexManager.EnsureFresh(_origin?.Workbook, dynamic: false); }
                 catch (Exception ex) { Log.Error("Index prewarm failed", ex); }
             });
         }

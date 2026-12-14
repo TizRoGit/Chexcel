@@ -710,7 +710,7 @@ namespace Chexcel.Dependencies
         /// names that hold a value rather than a reference, and whether a run-time reference could not be followed.
         /// Null when the cell holds no formula.
         /// </summary>
-        public CellPrecedents Precedents(string book, string sheet, int row, int col)
+        public CellPrecedents Precedents(string book, string sheet, int row, int col, bool includeDynamic = true)
         {
             var g = GroupAt(book, sheet, row, col);
             if (g == null) return null;
@@ -733,7 +733,8 @@ namespace Chexcel.Dependencies
                 if (_names.TryGetValue(key, out var def) && flat.Count == 0 && def.Current == null && !NameUsesNames(def))
                     p.ValueNames.Add(def);
             }
-            if (g.Dynamic)
+            if (g.Dynamic && !includeDynamic) p.Unresolved = true;
+            else if (g.Dynamic)
             {
                 bool any = false;
                 foreach (var list in _dynamicByTarget.Values)
